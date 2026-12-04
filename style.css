@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { overflow: hidden; background: #000; }
+#experience { position: relative; width: 100%; height: 100svh; overflow: hidden; }
+#scene { display: block; width: 100%; height: 100%; }
+#replay, #tilt {
+  position: absolute;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: 46px;
+  height: 46px;
+  border: 1px solid #999;
+  border-radius: 50%;
+  background: #ffffffb8;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: opacity .4s, background .2s;
+}
+#replay { right: max(24px, env(safe-area-inset-right)); opacity: 0; pointer-events: none; }
+#tilt { left: max(24px, env(safe-area-inset-left)); }
+#tilt[hidden] { display: none; }
+#replay:hover, #tilt:hover { background: #fff; }
+#replay svg, #tilt svg { width: 22px; height: 22px; }
+#experience.finished #replay:enabled { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) {
+  #replay, #tilt { transition: none; }
+}
+
+#framing { display: none; position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 9px 15px; border: 1px solid #aaa; border-radius: 20px; background: #ffffffdf; color: #282828; cursor: pointer; }
+#experience.finished #framing { display: block; }
