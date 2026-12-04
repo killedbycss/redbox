@@ -142,6 +142,21 @@ for side in (-1, 1):
 
     arm = loft('Upper arm and forearm', arm_sections, arm_relief, 130, 72, axis_x=arm_axis)
     body_parts.append(arm)
+    wrist_x = arm_axis(-1.74)
+    def hand_volume(name, start, end, width, depth):
+        a, b = (Vector(xyz(wrist_x+side*x,y,z)) for x,y,z in (start,end))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, location=(a+b)/2)
+        part = bpy.context.object
+        part.name = name
+        part.rotation_euler = (b-a).to_track_quat('Z','Y').to_euler()
+        part.scale = (width,depth,(b-a).length/2+.024)
+        body_parts.append(part)
+
+    hand_volume('Palm', (0,-1.69,.12), (.035,-2.08,.14), .115,.162)
+    for finger, length in enumerate((.24,.28,.26,.205)):
+        z = .025 + finger*.071
+        hand_volume('Finger', (.028,-2.012,z), (.004,-2.012-length,z+.008), .044,.044)
+    hand_volume('Thumb', (-.032,-1.84,.21), (-.09,-2.06,.277), .054,.057)
     leg_sections = [
         (-5.96,.115,.165,.15),(-5.91,.163,.34,.19),(-5.80,.164,.36,.19),
         (-5.68,.140,.267,.095),(-5.51,.111,.14,-.045),(-5.30,.117,.134,-.048),
