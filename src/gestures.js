@@ -1,0 +1,131 @@
+import * as THREE from '../vendor/three.module.js';
+import { smooth } from './story.js';
+
+const vector = (x,y,z) => new THREE.Vector3(x,y,z);
+const rotation = () => new THREE.Quaternion();
+const radians = THREE.MathUtils.degToRad;
+
+// The first axis follows a limb. The second fixes its roll about that axis.
+function frame(along, radial) {
+  const x = along.clone().normalize();
+  const z = x.clone().cross(radial).normalize();
+  const y = z.clone().cross(x);
+  return rotation().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,z));
+}
+
+export function createGestures(figure) {
+  figure.updateMatrixWorld(true);
+  const bones = new Map();
+  figure.traverse(node => {
+    if (node.isBone) bones.set(node.name,{
+      node, point:node.getWorldPosition(vector()), world:node.getWorldQuaternion(rotation()),
+      local:node.quaternion.clone(),
+    });
+  });
+  const tracks = [];
+  for (const [suffix,side] of [['L',1],['R',-1]]) {
+    const bone = name => bones.get(name+suffix);
+    const upper = bone('upperarm01'), lower = bone('lowerarm01'), wrist = bone('wrist');
+    const finger = (digit,joint) => bone('finger'+digit+'-'+joint);
+    const upperAxis = lower.point.clone().sub(upper.point).normalize();
+    const lowerAxis = wrist.point.clone().sub(lower.point).normalize();
+    const palmAxis = finger(2,1).point.clone().lerp(finger(5,1).point,.5).sub(wrist.point);
+    const radial = finger(2,1).point.clone().sub(finger(5,1).point);
+    const palmFrame = frame(palmAxis,radial);
+    const armFrame = frame(upperAxis,lowerAxis);
+    const elbowFrame = frame(lowerAxis,upperAxis);
+    const wristFrame = frame(lowerAxis,radial);
+    const joints = [upper,lower,bone('lowerarm02'),wrist];
+    for (let digit=1;digit<=5;digit++) {
+      for (let segment=1;segment<=3;segment++) joints.push(finger(digit,segment));
+    }
+    const opening = joints.map(b => b.local.clone());
+    function orient(b,delta) {
+      b.node.quaternion.copy(b.node.parent.getWorldQuaternion(rotation()).invert())
+        .multiply(delta).multiply(b.world);
+      b.node.updateWorldMatrix(false,true);
+    }
+    function authorPose(snapping,release=false) {
+      const arm = snapping ? vector(side*.38,-.79,.48) : vector(side*.18,-1,-.10);
+      const forearm = snapping ? vector(side*(release?.27:.19),.98,.11) : vector(-side*.045,-1,.19);
+      const fingers = snapping ? vector(side*(release?.32:.12),.99,.05) : vector(-side*.035,-1,.10);
+      const thumbSide = snapping ? vector(-side*.81,.10,.55) : vector(-side*.17,.08,1);
+      const hand = frame(fingers,thumbSide).multiply(palmFrame.clone().invert());
+      const elbow = frame(forearm,arm).multiply(elbowFrame.clone().invert());
+      const roll = frame(forearm,thumbSide).multiply(wristFrame.clone().invert());
+      orient(upper,frame(arm,forearm).multiply(armFrame.clone().invert()));
+      orient(lower,elbow.clone().slerp(roll,.24));
+      orient(bone('lowerarm02'),elbow.slerp(roll,.78));
+      orient(wrist,hand);
+
+      const along = fingers.normalize();
+      const normal = along.clone().cross(thumbSide).normalize().multiplyScalar(side);
+      const across = thumbSide.clone().addScaledVector(along,-thumbSide.dot(along)).normalize();
+      function aimLink(b,previousDirection,desiredDirection) {
+        const swing = rotation().setFromUnitVectors(previousDirection.clone().applyQuaternion(hand).normalize(),
+          desiredDirection.clone().normalize());
+        orient(b,swing.multiply(hand));
+      }
+      for(let digit=2;digit<=5;digit++) {
+        const angles = snapping ?
+          [[18,50,73],release?[68,149,193]:[27,82,140],[61,128,165],[68,134,170]][digit-2] :
+          [10+(digit-2)*3,24+(digit-2)*6,37+(digit-2)*7];
+        for(let segment=1;segment<=3;segment++) {
+          const start = finger(digit,Math.min(segment,2));
+          const end = finger(digit,Math.min(segment+1,3));
+          const angle = radians(angles[segment-1]);
+          const direction = along.clone().multiplyScalar(Math.cos(angle)).addScaledVector(normal,Math.sin(angle))
+            .addScaledVector(across,(3.4-digit)*.055);
+          aimLink(finger(digit,segment),end.point.clone().sub(start.point),direction);
+        }
+      }
+      // Oppose the thumb across the palm to meet the pad of the middle finger.
+      // Let the middle finger fall away while the thumb stays extended on release.
+      if(snapping) {
+        const tipBone = finger(3,3);
+        const tipOffset = tipBone.point.clone().sub(finger(3,2).point).multiplyScalar(.77)
+          .applyQuaternion(tipBone.world.clone().invert());
+        const contact = release ? thumbContact : tipOffset.applyMatrix4(tipBone.node.matrixWorld)
+          .addScaledVector(normal,-.023);
+        if(!release) thumbContact.copy(contact);
+        const base = finger(1,1);
+        const root = base.node.getWorldPosition(vector());
+        const target = contact.clone().sub(root);
+        const axis = target.clone().normalize();
+        const first = finger(1,2).point.clone().sub(base.point);
+        const second = finger(1,3).point.clone().sub(finger(1,2).point);
+        const a = first.length(), b = second.length()*1.60;
+        const distance = THREE.MathUtils.clamp(target.length(),Math.abs(a-b)+.001,a+b-.001);
+        const run = (a*a-b*b+distance*distance)/(2*distance);
+        const outward = across.clone().addScaledVector(normal,.65);
+        outward.addScaledVector(axis,-outward.dot(axis)).normalize();
+        const knuckle = axis.clone().multiplyScalar(run).addScaledVector(outward,Math.sqrt(Math.max(0,a*a-run*run)));
+        aimLink(base,first,knuckle);
+        const distal = axis.multiplyScalar(distance).sub(knuckle);
+        aimLink(finger(1,2),second,distal);
+        aimLink(finger(1,3),second,distal);
+      }
+      return joints.map(b => b.node.quaternion.clone());
+    }
+    const thumbContact = vector();
+    const rest = authorPose(false);
+    const pinch = side===1 ? authorPose(true) : rest;
+    const release = side===1 ? authorPose(true,true) : rest;
+    joints.forEach((b,i) => {
+      tracks.push({node:b.node,opening:opening[i],rest:rest[i],pinch:pinch[i],release:release[i]});
+      b.node.quaternion.copy(opening[i]);
+    });
+    figure.updateMatrixWorld(true);
+  }
+
+  return {update(state) {
+    const lower = smooth((state.unfolding-.08)/.77);
+    const lift = smooth(state.finale/.29);
+    const release = smooth((state.finale-.395)/.022);
+    const settle = smooth((state.finale-.66)/.29);
+    for(const track of tracks) {
+      track.node.quaternion.copy(track.opening).slerp(track.rest,lower)
+        .slerp(track.pinch,lift).slerp(track.release,release).slerp(track.rest,settle);
+    }
+  }};
+}

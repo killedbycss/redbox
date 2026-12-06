@@ -9,6 +9,7 @@ export function createMotion(canvas, tiltButton, invalidate) {
   let permissionPending = canAsk;
   let baseline;
   let finished = false;
+  let cameraEnabled = true;
   let targetX = 0;
   let targetY = 0;
   const current = { x: 0, y: 0 };
@@ -20,7 +21,7 @@ export function createMotion(canvas, tiltButton, invalidate) {
   }
 
   function updateButton() {
-    tiltButton.hidden = !(finished && permissionPending && !preference.matches);
+    tiltButton.hidden = !(finished && cameraEnabled && permissionPending && !preference.matches);
   }
 
   function trackOrientation(event) {
@@ -73,8 +74,14 @@ export function createMotion(canvas, tiltButton, invalidate) {
 
   return {
     current,
+    setCameraEnabled(value) {
+      if(cameraEnabled===value) return;
+      cameraEnabled=value;
+      updateButton();
+    },
     begin() {
       finished = false;
+      cameraEnabled = true;
       baseline = undefined;
       targetX = current.x = 0;
       targetY = current.y = 0;

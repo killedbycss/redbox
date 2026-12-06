@@ -26,5 +26,4 @@ body { overflow: hidden; background: #000; }
   #replay, #tilt { transition: none; }
 }
 
-#framing { display: none; position: absolute; bottom: max(24px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 9px 15px; border: 1px solid #aaa; border-radius: 20px; background: #ffffffdf; color: #282828; cursor: pointer; }
-#experience.finished #framing { display: block; }
+#scene { touch-action: none; }

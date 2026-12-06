@@ -1,0 +1,129 @@
+import * as THREE from '../vendor/three.module.js';
+
+// Deform the continuous neck and facial surface from immutable rest coordinates.
+export function createHeadMotion(figure) {
+  figure.updateMatrixWorld(true);
+  const eyeBounds = new Map();
+  const eyeSide = name => /^Eye[ _]aperture[ _]([LR])(?:_|$)/.exec(name)?.[1];
+  figure.traverse(node => {
+    const side = eyeSide(node.name);
+    if (!side) return;
+    if (!eyeBounds.has(side)) eyeBounds.set(side,new THREE.Box3());
+    eyeBounds.get(side).expandByObject(node,true);
+  });
+  const eyes = [...eyeBounds.values()].map(bounds => ({
+    center:bounds.getCenter(new THREE.Vector3()),size:bounds.getSize(new THREE.Vector3()),
+  }));
+  const center = new THREE.Vector3();
+  for (const eye of eyes) center.add(eye.center);
+  center.multiplyScalar(1/Math.max(1,eyes.length));
+  const pivot = new THREE.Vector3(center.x, center.y-.26, center.z-.18);
+  const meshes = [];
+  const point = new THREE.Vector3();
+  figure.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    mesh.geometry = mesh.geometry.clone();
+    const geometry = mesh.geometry;
+    const positions = geometry.attributes.position;
+    const normals = geometry.attributes.normal;
+    const rest = new Float32Array(positions.count*3);
+    const restNormals = new Float32Array(positions.count*3);
+    const weights = new Float32Array(positions.count);
+    const lids = new Float32Array(positions.count);
+    const brow = new Float32Array(positions.count);
+    const lips = new Float32Array(positions.count);
+    const breath = new Float32Array(positions.count);
+    const eyeMesh = /^Eye[ _]aperture/.test(mesh.name);
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+    for(let i=0;i<positions.count;i++) {
+      point.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);
+      rest.set([point.x,point.y,point.z],i*3);
+      weights[i] = THREE.MathUtils.smoothstep(point.y,center.y-.58,center.y-.21);
+      if (!eyeMesh) {
+        for(const eye of eyes) {
+          const dx = (point.x-eye.center.x)/(eye.size.x*.62);
+          const dy = (point.y-eye.center.y)/(eye.size.y*.61);
+          const front = THREE.MathUtils.smoothstep(point.z,eye.center.z-.015,eye.center.z+.035);
+          const mask = Math.exp(-dx*dx*2)*(1-THREE.MathUtils.smoothstep(Math.abs(dy),.65,1.20))*front;
+          lids[i] += THREE.MathUtils.clamp(eye.center.y-point.y,-.034,.022)*mask;
+        }
+      }
+      const frontFace = THREE.MathUtils.smoothstep(point.z,center.z-.02,center.z+.06);
+      brow[i] = Math.exp(-(((point.y-center.y-.070)/.045)**2))
+        *Math.exp(-(((point.x-center.x)/.19)**2))*frontFace;
+      lips[i] = Math.exp(-(((point.y-center.y+.29)/.055)**2))
+        *Math.exp(-(((point.x-center.x)/.16)**2))*frontFace;
+      breath[i] = Math.exp(-(((point.y-center.y+1.50)/.75)**2));
+      point.fromBufferAttribute(normals,i).applyMatrix3(normalMatrix).normalize();
+      restNormals.set([point.x,point.y,point.z],i*3);
+    }
+    meshes.push({mesh,positions,normals,rest,restNormals,weights,lids,brow,lips,breath,eyeMesh,
+      eye: eyeMesh ? eyeBounds.get(eyeSide(mesh.name)).getCenter(new THREE.Vector3()) : null,
+      inverse: mesh.matrixWorld.clone().invert(),
+      inverseNormal: new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld.clone().invert())});
+    positions.setUsage(THREE.DynamicDrawUsage);
+    normals.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+  });
+  function blinkAt(time) {
+    // Uneven pauses, with a quick close and a softer reopening.
+    const phase = time%13.7;
+    let blink = 0;
+    for(const start of [2.4,6.8,7.22,11.9]) {
+      const t = phase-start;
+      if(t>=0 && t<.32) blink = Math.max(blink,t<.10 ?
+        THREE.MathUtils.smoothstep(t,0,.10) : 1-THREE.MathUtils.smoothstep(t,.10,.32));
+    }
+    return blink;
+  }
+  function update(seconds, enabled, state = {orbit:0,finale:0}, gaze = {x:0,y:0}) {
+    const fade = THREE.MathUtils.smoothstep(seconds,0,1.5);
+    const settling = state.phase==='complete' ? 1 : 1-THREE.MathUtils.smoothstep(state.orbit,.86,1);
+    const yaw = enabled ? settling*fade*THREE.MathUtils.clamp(.08*Math.sin(seconds*.39)+.025*Math.sin(seconds*.79)+gaze.x*.14,-.22,.22) : 0;
+    const nod = enabled ? settling*fade*(.026*Math.sin(seconds*.51)+gaze.y*.055) : 0;
+    const blink = enabled ? blinkAt(seconds) : 0;
+    const eyeYaw = enabled ? gaze.x*.085 : 0;
+    const eyePitch = enabled ? gaze.y*.045 : 0;
+    const ec = Math.cos(eyeYaw), es = Math.sin(eyeYaw);
+    const pc = Math.cos(eyePitch), ps = Math.sin(eyePitch);
+    const tension = enabled ? THREE.MathUtils.smoothstep(Math.sin(seconds*.29),.35,.90)*settling : 0;
+    const breathing = enabled ? .008*Math.sin(seconds*1.35) : 0;
+    for(const item of meshes) {
+      const {rest,restNormals,weights,lids,positions,normals} = item;
+      for(let i=0;i<positions.count;i++) {
+        const k=i*3, angle=yaw*weights[i], pitch=nod*weights[i];
+        const c=Math.cos(angle), s=Math.sin(angle), cp=Math.cos(pitch), sp=Math.sin(pitch);
+        let x=rest[k]-pivot.x, y=rest[k+1]-pivot.y, z=rest[k+2]-pivot.z;
+        if(item.eyeMesh) {
+          const ex = rest[k]-item.eye.x;
+          const ey = rest[k+1]-item.eye.y;
+          const ez = rest[k+2]-item.eye.z;
+          const rotatedZ = -es*ex+ec*ez;
+          x = ec*ex+es*ez+item.eye.x-pivot.x;
+          y = (pc*ey-ps*rotatedZ)*(1-blink*.96)+item.eye.y-pivot.y;
+          z = ps*ey+pc*rotatedZ+item.eye.z-pivot.z;
+        }
+        else {
+          y += lids[i]*blink - item.brow[i]*.006*tension;
+          z += item.lips[i]*.004*tension + item.breath[i]*breathing;
+          y += item.breath[i]*breathing*.35;
+        }
+        const rx=c*x+s*z, rz=-s*x+c*z;
+        point.set(rx+pivot.x,cp*y-sp*rz+pivot.y,sp*y+cp*rz+pivot.z).applyMatrix4(item.inverse);
+        positions.setXYZ(i,point.x,point.y,point.z);
+        x=restNormals[k]; y=restNormals[k+1]; z=restNormals[k+2];
+        if(item.eyeMesh) {
+          const ez = -es*x+ec*z;
+          x = ec*x+es*z;
+          z = ps*y+pc*ez;
+          y = pc*y-ps*ez;
+        }
+        const nx=c*x+s*z, nz=-s*x+c*z;
+        point.set(nx,cp*y-sp*nz,sp*y+cp*nz).applyMatrix3(item.inverseNormal).normalize();
+        normals.setXYZ(i,point.x,point.y,point.z);
+      }
+      positions.needsUpdate = normals.needsUpdate = true;
+    }
+  }
+  return {update};
+}

@@ -1,3 +1,4 @@
+import {applySkin,skinShadows} from './skin.js';
 import * as THREE from '../vendor/three.module.js';
 
 const grain = `
@@ -26,10 +27,14 @@ const grain = `
 export function textureClay(sculpture, glass, cubeCenter) {
   const materials = new Set();
   sculpture.traverse(object => {
-    if (object.isMesh && object.material.name === 'Warm grey clay') materials.add(object.material);
+    if(object.isSkinnedMesh) skinShadows(object);
+    if (object.isMesh && ['Warm grey clay', 'Portrait clay'].includes(object.material.name)) {
+      materials.add(object.material);
+    }
   });
   for (const material of materials) {
     material.onBeforeCompile = shader => {
+      applySkin(shader);
       shader.uniforms.acrylicAmount = glass;
       shader.uniforms.cubeCenter = { value: cubeCenter };
       shader.vertexShader = shader.vertexShader
@@ -39,6 +44,7 @@ export function textureClay(sculpture, glass, cubeCenter) {
         .replace('#include <common>', `#include <common>\nvarying vec3 clayPoint, clayWorld;\nuniform float acrylicAmount; uniform vec3 cubeCenter;\n${grain}`)
         .replace('#include <color_fragment>', `
           #include <color_fragment>
+          diffuseColor.rgb=mix(vec3(.355,.296,.274),diffuseColor.rgb,.65);
           float clayMottle = surfaceGrain(clayPoint, 8.0);
           float clayFlecks = surfaceGrain(clayPoint, 76.0);
           diffuseColor.rgb *= 1.0 + .08 * clayMottle + .06 * clayFlecks;
@@ -71,10 +77,12 @@ export function textureClay(sculpture, glass, cubeCenter) {
   }
 }
 
-export function createAcrylic(texture) {
+export function createAcrylic(texture, lens = null) {
   return new THREE.ShaderMaterial({
+    defines: lens ? { FIGURE_WINDOW: 1 } : {},
     uniforms: {
       glass: { value: 0 },
+      ...lens,
       pigment: { value: new THREE.Color(0x9a0000) },
       backdrop: { value: texture },
       resolution: { value: new THREE.Vector2() },
@@ -83,13 +91,23 @@ export function createAcrylic(texture) {
       varying vec3 cubePoint, localNormal;
       void main() {
         cubePoint = position;
-        localNormal = normal;
+        #ifdef FIGURE_WINDOW
+          localNormal = mat3(modelMatrix) * normal;
+        #else
+          localNormal = normal;
+        #endif
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
     fragmentShader: `
       uniform float glass;
       uniform vec3 pigment;
+      #ifdef FIGURE_WINDOW
+        uniform sampler2D figureImage;
+        uniform vec3 figureTint;
+        uniform vec3 paneColor;
+        uniform float reveal;
+      #endif
       uniform sampler2D backdrop;
       uniform vec2 resolution;
       varying vec3 cubePoint, localNormal;
@@ -137,6 +155,14 @@ export function createAcrylic(texture) {
         vec3 acrylic = through * tint * (.82 + .16 * haze)
           + scatterLight + vec3(.83, .51, .45) * sheen;
         acrylic *= 1.0 + etching * .10 + high * .06;
+        #ifdef FIGURE_WINDOW
+          // All four windows sample the same figure at the exact framebuffer pixel.
+          vec4 figure = texture2D(figureImage, uv);
+          float light = dot(figure.rgb, vec3(.299,.587,.114));
+          vec3 lensColor = paneColor*.58*(1.0+.045*haze)*(1.0-figure.a)
+                         + figureTint*light*1.65;
+          acrylic = mix(acrylic, lensColor, reveal);
+        #endif
         gl_FragColor = vec4(acrylic, 1.0);
         #include <tonemapping_fragment>
         gl_FragColor.rgb = mix(red, gl_FragColor.rgb, glass);

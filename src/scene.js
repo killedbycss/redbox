@@ -1,3 +1,7 @@
+import { createStory, smooth } from './story.js';
+import { createGestures } from './gestures.js';
+import { createHeadMotion } from './head-motion.js';
+import { createFacets } from './facets.js';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
@@ -7,18 +11,13 @@ import bustAsset from '../assets/bust.glb';
 
 const root = document.querySelector('#experience');
 const canvas = document.querySelector('#scene');
-let fullFigure = false;
-const framing = document.querySelector('#framing');
-function setFraming(full) {
-  fullFigure = full;
-  framing.textContent = full ? 'Крупный план' : 'В полный рост';
-  framing.setAttribute('aria-pressed', String(full));
-}
-framing.addEventListener('click', () => {
-  setFraming(!fullFigure);
-  sizeAndCamera(1);
-  render(1);
-});
+let opening = 0;
+const story = createStory();
+let storyState = story.step(0,false);
+let gestures;
+const faceAngle = -.227;
+let finaleCover = 1;
+const transmittedShadow = {value: 0};
 const replay = document.querySelector('#replay');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -47,7 +46,7 @@ keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(1024, 1024);
 Object.assign(keyLight.shadow.camera, { left: -2.2, right: 2.2, top: 2.3, bottom: -2.4, far: 13 });
 keyLight.shadow.camera.updateProjectionMatrix();
-keyLight.shadow.intensity = .18;
+keyLight.shadow.intensity = .12;
 keyLight.shadow.bias = -.00025;
 keyLight.shadow.normalBias = .014;
 light(0xf1ecff, .29, [4, 2, 4]);
@@ -68,10 +67,23 @@ const ruby = createAcrylic(backdrop.texture);
 const cube = new THREE.Mesh(new RoundedBoxGeometry(cubeSize, cubeHeight, cubeSize, 4, .015), ruby);
 cube.position.copy(pivot);
 scene.add(cube);
+const figureImage = new THREE.WebGLRenderTarget(1, 1, {
+  type: backdrop.texture.type, samples: Math.min(4, renderer.capabilities.maxSamples),
+});
+
+let eyeHeight = pivot.y;
+let figureCenterY = pivot.y;
+let figureHeight = 1;
+let figureWidth = 1;
+const facets = createFacets(pivot, cubeSize, cubeHeight, ruby, figureImage.texture);
+
+scene.add(facets.group);
 const cubeVertices = cube.geometry.getAttribute('position');
 const projected = new THREE.Vector3();
 const screenTransform = new THREE.Matrix4();
 let sculpture;
+let headMotion;
+let portraitStart = 0;
 let shadowPrepared = false;
 
 const rows = 5;
@@ -85,6 +97,29 @@ const tileGeometry = new THREE.PlaneGeometry(1, 1);
 const paper = new THREE.MeshBasicMaterial({
   color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false,
 });
+
+function profileIcon(color) {
+  const surface = document.createElement('canvas');
+  surface.width = surface.height = 128;
+  const context = surface.getContext('2d');
+  context.fillStyle = color;
+  context.beginPath();
+  context.arc(64, 39, 19, 0, Math.PI*2);
+  context.fill();
+  context.beginPath();
+  context.moveTo(25, 108);
+  context.bezierCurveTo(25, 62, 103, 62, 103, 108);
+  context.closePath();
+  context.fill();
+  const texture = new THREE.CanvasTexture(surface);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshBasicMaterial({map:texture, transparent:true, depthWrite:false, toneMapped:false});
+}
+const blackProfile = profileIcon('#000');
+const whiteProfile = profileIcon('#fff');
+const redProfile = new THREE.Mesh(new THREE.PlaneGeometry(.53,.53), whiteProfile);
+redProfile.rotation.x = -Math.PI/2;
+scene.add(redProfile);
 
 function planGrid(aspect) {
   const next = aspect < .77 ? 3 : aspect < 1.17 ? 5 : aspect < 1.52 ? 7 : 9;
@@ -105,6 +140,9 @@ function planGrid(aspect) {
     for (let column = 0; column < columns; column++) {
       if (row === 2 && column === middle) continue;
       const tile = new THREE.Mesh(tileGeometry, paper);
+      const icon = new THREE.Mesh(new THREE.PlaneGeometry(.46,.46), blackProfile);
+      icon.position.z = .002;
+      tile.add(icon);
       tile.rotation.x = -Math.PI / 2;
       tile.position.set(pivot.x + (column - middle) * pitch, tileY, pivot.z + (row - 2) * pitch);
       tileGroup.add(tile);
@@ -158,10 +196,18 @@ function centerCubeSilhouette() {
 }
 
 function sizeAndCamera(progress) {
-  const elevation = lerp(Math.PI / 2 - .0001, .1914, progress) - .040 * motion.current.y;
-  const azimuth = .6252 * progress + .066 * motion.current.x;
+  const descent = smooth((storyState.unfolding-.12)/.65);
+  const orbit = facets.orbitPosition(storyState.orbit);
+  const cameraResponse = 1-smooth(storyState.unfolding/.12);
+  const elevation = lerp(Math.PI / 2 - .0001, .025*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
+  const azimuth = THREE.MathUtils.lerp(.035,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
+    + .025*motion.current.x*cameraResponse - orbit*2*Math.PI;
   const startRadius = overheadDistance + cubeHeight / 2;
-  const endRadius = (fullFigure ? 34 : 13.0) * Math.max(1, .63 / camera.aspect);
+  const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  const figureRadius = Math.max(figureHeight/.88,figureWidth/(.88*camera.aspect))/(2*halfFov)+.5;
+  const orbitRadius = (13 + Math.max(0,7/camera.aspect-4))*Math.max(1,.78/camera.aspect);
+  const accordion = smooth((storyState.unfolding-.20)/.22)*(1-smooth((storyState.unfolding-.79)/.21));
+  const endRadius = lerp(figureRadius,orbitRadius,descent) + accordion*3.2/camera.aspect;
   const radius = startRadius * (endRadius / startRadius) ** progress;
   const horizontal = radius * Math.cos(elevation);
   camera.position.set(
@@ -169,30 +215,53 @@ function sizeAndCamera(progress) {
     pivot.y + radius * Math.sin(elevation),
     pivot.z + horizontal * Math.cos(azimuth),
   );
-  if (fullFigure) camera.position.y -= 4.9;
-  camera.lookAt(pivot.x, lerp(tileY, fullFigure ? pivot.y - 4.9 : pivot.y, progress), pivot.z);
-  camera.projectionMatrix.elements[9] = fullFigure ? 0 : -.2624 * progress;
+  const eyeOffset = (lerp(figureCenterY+.04,eyeHeight,descent)-pivot.y)*progress;
+  camera.position.y += eyeOffset;
+  camera.lookAt(pivot.x, lerp(tileY, pivot.y + eyeOffset, progress), pivot.z);
+  camera.projectionMatrix.elements[9] = 0;
   centerCubeSilhouette();
+  if (descent > 0) camera.projectionMatrix.elements[8] *= 1-descent;
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  // Scale a face-on rectangle until every screen corner lies behind it.
+  const finalDistance = radius-2.34;
+  const screenHeight = 2*finalDistance*Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
+  finaleCover = 1.2*Math.max(screenHeight/cubeHeight,screenHeight*camera.aspect/cubeSize);
+  if(storyState.unfolding===1 && facets.prepareOrbit(camera,faceAngle,storyState.orbit)) {
+    sizeAndCamera(progress);
+  }
 }
 
 function render(glass) {
-  if (sculpture.visible && !shadowPrepared) {
+  if (sculpture?.visible && !shadowPrepared) {
     renderer.shadowMap.needsUpdate = true;
     shadowPrepared = true;
   }
+  transmittedShadow.value = glass * (1 - ease(opening/.63));
   if (glass > 0) {
     // The acrylic samples the sculpture before the box and white squares are drawn.
     const hasPaper = tileGroup.visible;
+    facets.group.visible = false;
     tileGroup.visible = cube.visible = false;
     renderer.setRenderTarget(backdrop);
     renderer.setClearColor(0xffffff, 1);
     renderer.render(scene, camera);
+    if (opening > .30) {
+      // Render the entire figure with the main camera and projection.
+      renderer.setRenderTarget(figureImage);
+      renderer.setClearColor(0x000000, 0);
+      renderer.render(scene, camera);
+    }
     renderer.setRenderTarget(null);
     renderer.setClearColor(0x000000, 0);
     tileGroup.visible = hasPaper;
-    cube.visible = true;
+    cube.visible = opening === 0;
+    facets.draw(storyState,faceAngle,finaleCover,camera);
+  }
+  if(storyState.phase === 'complete') {
+    root.style.backgroundColor = '#000';
   }
   renderer.render(scene, camera);
+  root.dataset.phase = storyState.phase;
 }
 
 function draw(time) {
@@ -214,17 +283,46 @@ function draw(time) {
       tile.scale.set(width, width, 1);
     }
   }
+  blackProfile.opacity = paper.opacity;
+  whiteProfile.opacity = paper.opacity;
   const redGrowth = reveal(2 + (columns - 1) / 2);
-  sculpture.visible = time >= joinEnd;
+  redProfile.visible = paper.opacity > 0 && redGrowth > 0;
+  redProfile.position.set(pivot.x,tileY+.003,pivot.z);
+  redProfile.scale.setScalar(redGrowth);
+  if (sculpture) sculpture.visible = time >= joinEnd;
   cube.visible = redGrowth > 0;
   cube.scale.setScalar(redGrowth);
   // Grow from the top surface to keep the red square on the same plane as its neighbours.
   cube.position.y = tileY - cubeHeight * redGrowth / 2;
   ruby.uniforms.glass.value = ease((flight - .12) / .66);
   innerLight.intensity = .026 * ruby.uniforms.glass.value;
+  if(sculpture && time>=flightStart) updateCharacter(Math.max(0,(time-flightStart)/1000));
   sizeAndCamera(inOut(flight));
   render(ruby.uniforms.glass.value);
 }
+
+function scrub(delta) {
+  if (!ready || lastTime !== flightEnd) return;
+  story.scroll(delta,performance.now());
+  requestSway();
+}
+canvas.addEventListener('wheel', event => {
+  if (event.ctrlKey || lastTime !== flightEnd) return;
+  event.preventDefault();
+  scrub(event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1));
+}, {passive:false});
+let touchY;
+canvas.addEventListener('touchstart', event => { touchY = event.touches[0].clientY; }, {passive:true});
+canvas.addEventListener('touchmove', event => {
+  if (event.touches.length !== 1) return;
+  const y = event.touches[0].clientY;
+  scrub((touchY-y)*2);
+  touchY = y;
+}, {passive:true});
+window.addEventListener('keydown', event => {
+  const step = {ArrowDown:80, ArrowUp:-80, PageDown:500, PageUp:-500}[event.key];
+  if (step && lastTime === flightEnd) { event.preventDefault(); scrub(step); }
+});
 
 function requestSway() {
   if (!frame && lastTime === flightEnd) {
@@ -233,12 +331,28 @@ function requestSway() {
   }
 }
 
+function updateCharacter(seconds) {
+  headMotion.update(seconds,!reduced.matches,storyState,motion.current);
+  gestures.update(storyState);
+  const lift = reduced.matches ? 0 : .16*smooth(seconds/1.35)*(1-smooth(storyState.unfolding/.8));
+  sculpture.position.y=lift;
+  cube.position.y=pivot.y+lift;
+  facets.group.position.y=pivot.y+lift;
+}
+
 function sway(now) {
-  const moving = motion.step(now - motionTime);
+  const elapsed = now - motionTime;
+  const moving = motion.step(elapsed);
+  storyState = story.step(now,reduced.matches);
+  opening = storyState.unfolding;
+  motion.setCameraEnabled(storyState.phase==='waiting');
   motionTime = now;
+  updateCharacter(Math.max(0,(now-portraitStart)/1000));
+  renderer.shadowMap.needsUpdate = true;
   sizeAndCamera(1);
   render(1);
-  frame = moving ? requestAnimationFrame(sway) : 0;
+  const active = !reduced.matches || moving || ['unfolding','finale'].includes(storyState.phase);
+  frame = active ? requestAnimationFrame(sway) : 0;
 }
 
 function finish() {
@@ -246,28 +360,43 @@ function finish() {
   root.classList.add('finished');
   replay.disabled = reduced.matches;
   motion.finish();
+  story.reset(performance.now());
+  if (!reduced.matches) requestSway();
 }
 
 function tick(now) {
-  lastTime = Math.min(now - animationStart, flightEnd);
+  // Hold on the assembled grid if the figure is still being prepared.
+  const elapsed = now-animationStart;
+  if (!ready && elapsed>joinEnd) animationStart = now-joinEnd;
+  portraitStart = animationStart+flightStart;
+  lastTime = Math.min(now-animationStart,flightEnd);
   draw(lastTime);
   if (lastTime < flightEnd) frame = requestAnimationFrame(tick);
   else finish();
 }
 
 function play() {
-  setFraming(false);
+  if (sculpture) sculpture.position.y=0;
+  facets.group.position.y=pivot.y;
+  if (headMotion) headMotion.update(0,false);
+  story.reset(performance.now());
+  storyState = story.step(performance.now(),reduced.matches);
+  opening = 0;
+  gestures?.update(storyState);
+  facets.group.visible = false;
   if (frame) cancelAnimationFrame(frame);
   root.classList.remove('finished');
   replay.disabled = true;
   motion.begin();
-  if (reduced.matches) {
+  if (ready && reduced.matches) {
+    portraitStart=performance.now();
     lastTime = flightEnd;
     draw(lastTime);
     finish();
     return;
   }
   animationStart = performance.now();
+  portraitStart=animationStart+flightStart;
   lastTime = 0;
   draw(lastTime);
   frame = requestAnimationFrame(tick);
@@ -282,8 +411,12 @@ function resize() {
   planGrid(camera.aspect);
   renderer.setSize(width, height, false);
   const resolution = renderer.getDrawingBufferSize(ruby.uniforms.resolution.value);
+  figureImage.setSize(resolution.x, resolution.y);
   backdrop.setSize(Math.max(1, Math.round(resolution.x * .72)), Math.max(1, Math.round(resolution.y * .72)));
-  if (ready) draw(lastTime);
+  if (ready) {
+    if(lastTime===flightEnd) { sizeAndCamera(1); render(1); }
+    else draw(lastTime);
+  }
 }
 window.addEventListener('resize', resize);
 resize();
@@ -294,15 +427,37 @@ reduced.addEventListener('change', () => {
 });
 
 const bytes = bustAsset.buffer.slice(bustAsset.byteOffset, bustAsset.byteOffset + bustAsset.byteLength);
+if (!reduced.matches) play();
 new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   sculpture = bust;
+  sculpture.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(sculpture,true);
+  figureHeight = bounds.max.y-bounds.min.y;
+  figureWidth = bounds.max.x-bounds.min.x;
+  figureCenterY = (bounds.min.y+bounds.max.y)/2;
+  const eyes = new THREE.Box3();
+  sculpture.traverse(object => {
+    if (/^Eye[ _]aperture/.test(object.name)) eyes.expandByObject(object, true);
+  });
+  if (!eyes.isEmpty()) eyeHeight = (eyes.min.y+eyes.max.y)/2;
   sculpture.traverse(object => {
     if (!object.isMesh) return;
     object.receiveShadow = true;
-    object.castShadow = object.name.startsWith('Head') || object.name.startsWith('Bust');
+    const isPortrait = object.material.name === 'Portrait clay';
+    object.castShadow = isPortrait || object.material.name === 'Warm grey clay';
   });
-  textureClay(sculpture, ruby.uniforms.glass, pivot);
+  headMotion = createHeadMotion(sculpture);
+  gestures = createGestures(sculpture);
+  textureClay(sculpture, transmittedShadow, cube.position);
   scene.add(sculpture);
+  // Calculate the orbit while the model loads, before the interactive pass starts.
+  const orbitCamera=camera.clone();
+  const orbitRadius=(13+Math.max(0,7/camera.aspect-4))*Math.max(1,.78/camera.aspect);
+  orbitCamera.position.set(pivot.x+orbitRadius*Math.sin(faceAngle),eyeHeight,pivot.z+orbitRadius*Math.cos(faceAngle));
+  orbitCamera.lookAt(pivot.x,eyeHeight,pivot.z);
+  orbitCamera.updateProjectionMatrix();
+  orbitCamera.updateMatrixWorld(true);
+  facets.prepareOrbit(orbitCamera,faceAngle,0);
   ready = true;
-  play();
+  if (reduced.matches || !frame) play();
 }, error => console.error('Unable to load the bust geometry', error));
