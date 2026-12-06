@@ -8,6 +8,7 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
   group.visible = false;
   const geometry = new THREE.PlaneGeometry(width,height);
   const palette = [0xc3a15e,0x679e8d,0x030605,0x9786ab,0xb5757d,0x5b8d9f,0xb0a274,0x887b9e];
+  const blackPane = palette[2];
   const stacks = [];
   const ring = [];
   const radial = new THREE.Vector3();
@@ -20,6 +21,7 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
     const material = createAcrylic(acrylic.uniforms.backdrop.value,{
       figureImage:{value:figureTexture},figureTint:{value:new THREE.Color(color)},
       reveal:{value:0},paneColor:{value:new THREE.Color(color)},
+      naturalColor:{value:color===blackPane ? 1 : 0},
     });
     material.side = THREE.DoubleSide;
     material.uniforms.resolution = acrylic.uniforms.resolution;
@@ -34,10 +36,6 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
       const color=j===0 ? 0xb51b23 : palette[j===7 ? 2*i : j===6 ? 2*i+1 : (i+j)%8];
       const sheet=pane(color);
       sheet.material.uniforms.reveal.value=j===0 ? 0 : 1;
-      if(j===7 && i===1) {
-        sheet.material.uniforms.paneColor.value.setHex(0x030605);
-        sheet.material.uniforms.figureTint.value.setHex(0xb8c1bf);
-      }
       sheet.renderOrder=j===7 ? 2 : 0;
       sheets.push(sheet);
     }

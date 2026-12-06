@@ -39,7 +39,7 @@ function light(color, power, position) {
   scene.add(source);
   return source;
 }
-const keyLight = light(0xffeee5, 2.48, [-3.5, 5.3, 3.5]);
+const keyLight = light(0xffeee5, 2.48, [-3.5, 5.3, 4.5]);
 keyLight.target.position.set(-.1, 1.6, 0);
 scene.add(keyLight.target);
 keyLight.castShadow = true;
@@ -49,7 +49,7 @@ keyLight.shadow.camera.updateProjectionMatrix();
 keyLight.shadow.intensity = .12;
 keyLight.shadow.bias = -.00025;
 keyLight.shadow.normalBias = .014;
-light(0xf1ecff, .29, [4, 2, 4]);
+light(0xf1ecff, .41, [4, 2, 4]);
 light(0xffffff, 1.4, [2, 4, -4]);
 
 const pivot = new THREE.Vector3(-.15, 2.706, -.028);
@@ -72,9 +72,7 @@ const figureImage = new THREE.WebGLRenderTarget(1, 1, {
 });
 
 let eyeHeight = pivot.y;
-let figureCenterY = pivot.y;
-let figureHeight = 1;
-let figureWidth = 1;
+const openingTips = [];
 const facets = createFacets(pivot, cubeSize, cubeHeight, ruby, figureImage.texture);
 
 scene.add(facets.group);
@@ -199,12 +197,17 @@ function sizeAndCamera(progress) {
   const descent = smooth((storyState.unfolding-.12)/.65);
   const orbit = facets.orbitPosition(storyState.orbit);
   const cameraResponse = 1-smooth(storyState.unfolding/.12);
-  const elevation = lerp(Math.PI / 2 - .0001, .025*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
-  const azimuth = THREE.MathUtils.lerp(.035,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
+  const elevation = lerp(Math.PI / 2 - .0001, .1914*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
+  const azimuth = THREE.MathUtils.lerp(.6252,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
     + .025*motion.current.x*cameraResponse - orbit*2*Math.PI;
   const startRadius = overheadDistance + cubeHeight / 2;
   const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-  const figureRadius = Math.max(figureHeight/.88,figureWidth/(.88*camera.aspect))/(2*halfFov)+.5;
+  // Keep the original three-quarter portrait. On narrow screens allow room for both hands.
+  let figureRadius = 13;
+  for (const tip of openingTips) {
+    figureRadius = Math.max(figureRadius,tip.depth+Math.abs(tip.x)/(.90*halfFov*camera.aspect),
+      tip.depth-tip.y/(1.12*halfFov));
+  }
   const orbitRadius = (13 + Math.max(0,7/camera.aspect-4))*Math.max(1,.78/camera.aspect);
   const accordion = smooth((storyState.unfolding-.20)/.22)*(1-smooth((storyState.unfolding-.79)/.21));
   const endRadius = lerp(figureRadius,orbitRadius,descent) + accordion*3.2/camera.aspect;
@@ -215,10 +218,10 @@ function sizeAndCamera(progress) {
     pivot.y + radius * Math.sin(elevation),
     pivot.z + horizontal * Math.cos(azimuth),
   );
-  const eyeOffset = (lerp(figureCenterY+.04,eyeHeight,descent)-pivot.y)*progress;
+  const eyeOffset = (eyeHeight-pivot.y)*descent;
   camera.position.y += eyeOffset;
   camera.lookAt(pivot.x, lerp(tileY, pivot.y + eyeOffset, progress), pivot.z);
-  camera.projectionMatrix.elements[9] = 0;
+  camera.projectionMatrix.elements[9] = -.2624 * progress*(1-descent);
   centerCubeSilhouette();
   if (descent > 0) camera.projectionMatrix.elements[8] *= 1-descent;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -334,7 +337,10 @@ function requestSway() {
 function updateCharacter(seconds) {
   headMotion.update(seconds,!reduced.matches,storyState,motion.current);
   gestures.update(storyState);
-  const lift = reduced.matches ? 0 : .16*smooth(seconds/1.35)*(1-smooth(storyState.unfolding/.8));
+  const takeoffLead = .65;
+  const takeoffTime = seconds - flightDuration / 1000 + takeoffLead;
+  const takeoff = smooth(takeoffTime / 1.8);
+  const lift = reduced.matches ? 0 : .46 * takeoff * (1 - smooth(storyState.unfolding / .8));
   sculpture.position.y=lift;
   cube.position.y=pivot.y+lift;
   facets.group.position.y=pivot.y+lift;
@@ -431,10 +437,17 @@ if (!reduced.matches) play();
 new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   sculpture = bust;
   sculpture.updateMatrixWorld(true);
-  const bounds = new THREE.Box3().setFromObject(sculpture,true);
-  figureHeight = bounds.max.y-bounds.min.y;
-  figureWidth = bounds.max.x-bounds.min.x;
-  figureCenterY = (bounds.min.y+bounds.max.y)/2;
+  // Measure the opening hands in the portrait camera frame, including fingertip length.
+  const forward = new THREE.Vector3(Math.sin(.6252)*Math.cos(.1914),Math.sin(.1914),Math.cos(.6252)*Math.cos(.1914));
+  const right = new THREE.Vector3(Math.cos(.6252),0,-Math.sin(.6252));
+  const up = forward.clone().cross(right);
+  sculpture.traverse(node => {
+    if (!node.isBone || !/^finger[1-5]-3[LR]$/.test(node.name)) return;
+    const tip = node.getWorldPosition(new THREE.Vector3());
+    const end = tip.clone().sub(node.parent.getWorldPosition(new THREE.Vector3()));
+    tip.addScaledVector(end,.85).sub(pivot);
+    openingTips.push({x:tip.dot(right),y:tip.dot(up),depth:tip.dot(forward)});
+  });
   const eyes = new THREE.Box3();
   sculpture.traverse(object => {
     if (/^Eye[ _]aperture/.test(object.name)) eyes.expandByObject(object, true);

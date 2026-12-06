@@ -22,6 +22,22 @@ export function createGestures(figure) {
       local:node.quaternion.clone(),
     });
   });
+  // The terminal joints have no child. Locate the fingertip on the actual skin
+  // so pad contact follows the exported mesh proportions.
+  const ends = new Map();
+  figure.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const {position,skinIndex,skinWeight} = mesh.geometry.attributes;
+    for(let i=0;i<position.count;i++) {
+      if(skinWeight.getX(i)<.60) continue;
+      const name = mesh.skeleton.bones[skinIndex.getX(i)].name;
+      if(!/^finger[1-5]-3[LR]$/.test(name)) continue;
+      const last = bones.get(name), previous = bones.get(name.replace('-3','-2'));
+      const offset = vector().fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld).sub(last.point);
+      const distance = offset.dot(last.point.clone().sub(previous.point));
+      if(!ends.has(name) || distance>ends.get(name).distance) ends.set(name,{distance,offset});
+    }
+  });
   const tracks = [];
   for (const [suffix,side] of [['L',1],['R',-1]]) {
     const bone = name => bones.get(name+suffix);
@@ -46,14 +62,16 @@ export function createGestures(figure) {
       b.node.updateWorldMatrix(false,true);
     }
     function authorPose(snapping,release=false) {
-      const arm = snapping ? vector(side*.38,-.79,.48) : vector(side*.18,-1,-.10);
-      const forearm = snapping ? vector(side*(release?.27:.19),.98,.11) : vector(-side*.045,-1,.19);
-      const fingers = snapping ? vector(side*(release?.32:.12),.99,.05) : vector(-side*.035,-1,.10);
-      const thumbSide = snapping ? vector(-side*.81,.10,.55) : vector(-side*.17,.08,1);
+      const arm = snapping ? vector(side*.38,-.79,.48) : vector(side*.245,-1,-.10);
+      const forearm = snapping ? vector(side*(release ? .27 : .19),.98,.11) : vector(side*.085,-1,.17);
+      const fingers = snapping ? vector(side*(release ? .32 : .12),.99,.05) : vector(-side*.035,-1,.10);
+      const thumbSide = snapping ? vector(-side*.22,.08,-.97) : vector(-side*.17,.08,1);
       const hand = frame(fingers,thumbSide).multiply(palmFrame.clone().invert());
       const elbow = frame(forearm,arm).multiply(elbowFrame.clone().invert());
       const roll = frame(forearm,thumbSide).multiply(wristFrame.clone().invert());
-      orient(upper,frame(arm,forearm).multiply(armFrame.clone().invert()));
+      const shoulder = rotation().setFromUnitVectors(upperAxis,arm.clone().normalize());
+      const flexion = frame(arm,forearm).multiply(armFrame.clone().invert());
+      orient(upper,shoulder.slerp(flexion,snapping ? .52 : .12));
       orient(lower,elbow.clone().slerp(roll,.24));
       orient(bone('lowerarm02'),elbow.slerp(roll,.78));
       orient(wrist,hand);
@@ -76,25 +94,28 @@ export function createGestures(figure) {
           const angle = radians(angles[segment-1]);
           const direction = along.clone().multiplyScalar(Math.cos(angle)).addScaledVector(normal,Math.sin(angle))
             .addScaledVector(across,(3.4-digit)*.055);
-          aimLink(finger(digit,segment),end.point.clone().sub(start.point),direction);
+          const link = finger(digit,segment);
+          const axis = segment===3 ? ends.get(link.node.name).offset : end.point.clone().sub(start.point);
+          aimLink(link,axis,direction);
         }
       }
       // Oppose the thumb across the palm to meet the pad of the middle finger.
       // Let the middle finger fall away while the thumb stays extended on release.
       if(snapping) {
         const tipBone = finger(3,3);
-        const tipOffset = tipBone.point.clone().sub(finger(3,2).point).multiplyScalar(.77)
+        const tipOffset = ends.get(tipBone.node.name).offset.clone()
           .applyQuaternion(tipBone.world.clone().invert());
-        const contact = release ? thumbContact : tipOffset.applyMatrix4(tipBone.node.matrixWorld)
-          .addScaledVector(normal,-.023);
-        if(!release) thumbContact.copy(contact);
+        const contact = release ? wrist.node.localToWorld(thumbContact.clone()) :
+          tipOffset.applyMatrix4(tipBone.node.matrixWorld).addScaledVector(normal,-.012);
+        if(!release) thumbContact.copy(wrist.node.worldToLocal(contact.clone()));
         const base = finger(1,1);
         const root = base.node.getWorldPosition(vector());
         const target = contact.clone().sub(root);
         const axis = target.clone().normalize();
         const first = finger(1,2).point.clone().sub(base.point);
         const second = finger(1,3).point.clone().sub(finger(1,2).point);
-        const a = first.length(), b = second.length()*1.60;
+        const thumbEnd = ends.get(finger(1,3).node.name).offset;
+        const a = first.length(), b = second.length()+thumbEnd.length();
         const distance = THREE.MathUtils.clamp(target.length(),Math.abs(a-b)+.001,a+b-.001);
         const run = (a*a-b*b+distance*distance)/(2*distance);
         const outward = across.clone().addScaledVector(normal,.65);
@@ -103,7 +124,7 @@ export function createGestures(figure) {
         aimLink(base,first,knuckle);
         const distal = axis.multiplyScalar(distance).sub(knuckle);
         aimLink(finger(1,2),second,distal);
-        aimLink(finger(1,3),second,distal);
+        aimLink(finger(1,3),thumbEnd,distal);
       }
       return joints.map(b => b.node.quaternion.clone());
     }

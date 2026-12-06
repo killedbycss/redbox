@@ -44,10 +44,10 @@ export function textureClay(sculpture, glass, cubeCenter) {
         .replace('#include <common>', `#include <common>\nvarying vec3 clayPoint, clayWorld;\nuniform float acrylicAmount; uniform vec3 cubeCenter;\n${grain}`)
         .replace('#include <color_fragment>', `
           #include <color_fragment>
-          diffuseColor.rgb=mix(vec3(.355,.296,.274),diffuseColor.rgb,.65);
+          diffuseColor.rgb=mix(vec3(.322,.279,.263),diffuseColor.rgb,.89);
           float clayMottle = surfaceGrain(clayPoint, 8.0);
           float clayFlecks = surfaceGrain(clayPoint, 76.0);
-          diffuseColor.rgb *= 1.0 + .08 * clayMottle + .06 * clayFlecks;
+          diffuseColor.rgb *= 1.0 + .065 * clayMottle + .095 * clayFlecks;
           diffuseColor.rgb += clayMottle * vec3(.017, .006, .002);
         `)
         .replace('#include <opaque_fragment>', `
@@ -106,7 +106,7 @@ export function createAcrylic(texture, lens = null) {
         uniform sampler2D figureImage;
         uniform vec3 figureTint;
         uniform vec3 paneColor;
-        uniform float reveal;
+        uniform float reveal, naturalColor;
       #endif
       uniform sampler2D backdrop;
       uniform vec2 resolution;
@@ -161,6 +161,7 @@ export function createAcrylic(texture, lens = null) {
           float light = dot(figure.rgb, vec3(.299,.587,.114));
           vec3 lensColor = paneColor*.58*(1.0+.045*haze)*(1.0-figure.a)
                          + figureTint*light*1.65;
+          lensColor = mix(lensColor, figure.rgb, naturalColor);
           acrylic = mix(acrylic, lensColor, reveal);
         #endif
         gl_FragColor = vec4(acrylic, 1.0);

@@ -127,11 +127,37 @@ points[:,2] -= .075*back*bell(side,.71,.47)*bell(y,.60,.77)
 brow = .034*bell(side,.31,.25)*bell(y,8.39-.10*side,.084)
 cheek = .026*bell(side,.43,.28)*bell(y,7.99+.12*side,.13)
 points[:,2] += np.clip((z-.82)/.45,0,1)*(brow+cheek)
+# Narrow the lid opening under the supraorbital ridge. Keep the globe at
+# its anatomical centre and shape the surrounding upper lid and cheek.
+socket = bell(side,.29,.205)*bell(y,8.22,.19)*np.clip((z-1.19)/.23,0,1)
+points[:,1] -= .27*socket*(y-8.22)
+points[:,2] += front*(.040*bell(side,.31,.25)*bell(y,8.39-.08*side,.105)
+                      -.018*bell(side,.31,.25)*bell(y,8.22,.09)
+                      +.045*bell(side,.49,.30)*bell(y,7.99,.18))
 # Softer anonymous face: ease the nasal tip and fill the transition around the mouth.
 face_front=np.clip((z-.82)/.45,0,1)
 points[:,2] += face_front*(-.075*bell(x,0,.19)*bell(y,8.10,.23)
                           +.035*bell(x,0,.31)*bell(y,7.77,.16))
 points[:,1] += .080*face_front*bell(x,0,.40)*bell(y,7.43,.17)
+# Shape the alae, philtrum and mental fold without sharpening the mouth seam.
+lip_zone = bell(y,7.61,.21)*face_front
+points[:,0] -= .082*x*bell(x,0,.49)*lip_zone
+points[:,1] += (.030*bell(side,.37,.13)-.035*bell(x,0,.24))*lip_zone
+points[:,2] += face_front*(.062*bell(x,0,.30)*bell(y,7.65,.095)
+                         +.054*bell(x,0,.30)*bell(y,7.49,.082)
+                         -.050*bell(x,0,.30)*bell(y,7.37,.074)
+                         +.043*bell(side,.15,.13)*bell(y,7.99,.105)
+                         -.032*bell(side,.24+.26*(7.95-y),.068)*bell(y,7.78,.23))
+for suffix in ('L','R'):
+    for start,end,prefix,factor in [('upperarm01','lowerarm01','upperarm',.14),
+                                     ('lowerarm01','wrist','lowerarm',.13)]:
+        origin = joints[start+'.'+suffix]
+        axis = joints[end+'.'+suffix]-origin
+        distance = np.clip(((points-origin)@axis)/np.dot(axis,axis),0,1)
+        radial = points-origin-distance[:,None]*axis
+        influence = weights[:,[i for i,n in enumerate(names) if n.startswith(prefix) and n.endswith(suffix)]].sum(axis=1)
+        points += radial*(factor*bell(distance,.34,.47)*influence)[:,None]
+
 for pivot in joints.values():
     pivot[0] *= 1 + .025*bell(pivot[1],5.1,1.32)
 
@@ -152,7 +178,7 @@ for suffix, side in [('L', 1), ('R', -1)]:
     # even with the arm nearly extended.
     arm = unit(np.array([side*.71, -.70, -.055]))
     forearm = unit(np.array([side*.83, -.54, .15]))
-    upper = frame(arm, forearm) @ frame(elbow-shoulder, wrist-elbow).T
+    upper = aim(elbow-shoulder, arm)
     rotations[bone('upperarm01')] = upper
     knuckles = (joint('finger2-1') + joint('finger5-1')) / 2
     across = joint('finger2-1')-joint('finger5-1')
@@ -224,6 +250,12 @@ def proportion(v, rest):
     return shaped
 
 posed = proportion(posed, points)
+sys.dont_write_bytecode = True
+sys.path.insert(0,str(PROJECT/'tools'))
+from reference_fit import ReferenceFit
+arm_columns = [i for i,n in enumerate(names) if any(k in n for k in ('arm','finger','metacarpal','wrist'))]
+reference = ReferenceFit(posed,quads,weights[:,arm_columns].sum(axis=1))
+posed = reference.facing(reference.fit(posed))
 
 # Fit the skull as a rigid volume inside the acrylic, including the chin and
 # the occiput. Use the rest pose to identify the relevant control vertices.
@@ -252,7 +284,7 @@ def mesh_object(name, coords, faces):
     return obj
 
 
-clay = material('Warm grey clay', (.355, .296, .274), .78)
+clay = material('Warm grey clay', (.322, .279, .263), .81)
 clay.use_backface_culling = True
 portrait = clay.copy()
 portrait.name = 'Portrait clay'
@@ -279,7 +311,7 @@ bpy.ops.object.modifier_apply(modifier=reduce.name)
 # vertex normals. The optical pass can isolate the head without showing the
 # rectangular steps of the underlying quad rows around the nape.
 r, t = transforms['head']
-plane_origin = world(orientation @ (r @ np.array([0, 7.52, .4]) + t))
+plane_origin = world(reference.facing(reference.fit(r @ np.array([0, 7.52, .4]) + t)))
 plane_point = Vector(xyz(*plane_origin))
 plane_normal = Vector(xyz(*(orientation @ r @ unit(np.array([0, 1, .47])))))
 bm = bmesh.new()
@@ -312,6 +344,10 @@ for vertex in body.data.vertices:
         if distance is not None:
             shade += (1-distance/.46)**2
     tones[vertex.index,:3] = np.asarray(clay.diffuse_color[:3]) * (1-.66*shade/len(directions))
+coords = np.array([v.co[:] for v in body.data.vertices])
+normals = np.array([v.normal[:] for v in body.data.vertices])
+canonical = reference.facing((coords[:,[0,2,1]]*[1,1,-1]-offset)/scale,inverse=True)
+tones[:,:3] *= reference.pigment(canonical,normals[:,[0,2,1]]*[1,1,-1])[:,None]
 pigment = body.data.color_attributes.new('Clay pigment', 'BYTE_COLOR', 'POINT')
 pigment.data.foreach_set('color', tones.ravel())
 for mat in (clay, portrait):
@@ -321,9 +357,9 @@ for mat in (clay, portrait):
 
 # Model the eye as a single clay inlay behind each lid. All bands share rings
 # and normals, giving a rounded eye in profile as well as a readable gaze.
-sclera = material('Eye stone', (.197,.165,.148), .65)
-iris = material('Iris clay', (.106,.077,.064), .68)
-pupil = material('Pupil clay', (.047,.033,.027), .67)
+sclera = material('Eye stone', (.152,.136,.128), .78)
+iris = material('Iris clay', (.082,.069,.061), .79)
+pupil = material('Pupil clay', (.031,.026,.023), .8)
 for suffix in ('L', 'R'):
     name = 'eye.' + suffix
     r, t = transforms[name]
@@ -354,7 +390,7 @@ for suffix in ('L', 'R'):
             eye_faces.append(face)
             bands.append(2 if theta <= .164 else 1 if theta <= .425 else 0)
     coords = ((np.asarray(eye_points)+eye_center) @ r.T + t) @ orientation.T
-    eye = mesh_object('Eye aperture ' + suffix, world(proportion(coords, coords)), eye_faces)
+    eye = mesh_object('Eye aperture ' + suffix, world(reference.facing(reference.fit(proportion(coords, coords)))), eye_faces)
     for tone in (sclera, iris, pupil):
         eye.data.materials.append(tone)
     eye.data.polygons.foreach_set('material_index', np.asarray(bands, dtype=np.int32))
@@ -366,7 +402,7 @@ rig_points = {}
 for name in names:
     r,t = transforms[name]
     position = proportion(r @ joints[name]+t, joints[name])
-    rig_points[name] = Vector(xyz(*world(orientation @ position)))
+    rig_points[name] = Vector(xyz(*world(reference.facing(reference.fit(position)))))
 armature = bpy.data.armatures.new('Figure gesture skeleton')
 rig = bpy.data.objects.new('Figure gestures',armature)
 bpy.context.collection.objects.link(rig)
