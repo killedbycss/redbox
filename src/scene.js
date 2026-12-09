@@ -1,3 +1,4 @@
+import {createRoomIntro} from './room-intro.js?v=20261209-18';
 import { createStory, smooth } from './story.js';
 import { createGestures } from './gestures.js';
 import { createHeadMotion } from './head-motion.js';
@@ -7,7 +8,7 @@ import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 import { createAcrylic, textureClay } from './materials.js';
 import { createMotion } from './motion.js';
-import bustAsset from '../assets/bust.glb';
+const bustAsset = new Uint8Array(await (await fetch(new URL('../assets/bust.glb', import.meta.url))).arrayBuffer());
 
 const root = document.querySelector('#experience');
 const canvas = document.querySelector('#scene');
@@ -28,6 +29,14 @@ renderer.setClearColor(0x000000, 0);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+
+// Temporary scene isolation. Set false to restore the full sequence.
+const ROOM_ONLY = false;
+// Temporary direct entry; the complete route is preserved below.
+const SEATED_ONLY = true;
+let screenRoute=0,screenRouteTarget=0;
+const roomIntro = createRoomIntro(renderer);
+let introStart;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(20.3, 1, .1, 100);
@@ -305,12 +314,13 @@ function draw(time) {
 }
 
 function scrub(delta) {
+  if(SEATED_ONLY && ready){screenRouteTarget=THREE.MathUtils.clamp(screenRouteTarget+delta/7200,0,1.6);return;}
   if (!ready || lastTime !== flightEnd) return;
   story.scroll(delta,performance.now());
   requestSway();
 }
 canvas.addEventListener('wheel', event => {
-  if (event.ctrlKey || lastTime !== flightEnd) return;
+  if (event.ctrlKey || (!SEATED_ONLY && lastTime !== flightEnd)) return;
   event.preventDefault();
   scrub(event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1));
 }, {passive:false});
@@ -350,6 +360,18 @@ function sway(now) {
   const elapsed = now - motionTime;
   const moving = motion.step(elapsed);
   storyState = story.step(now,reduced.matches);
+  if(storyState.phase==='complete') {
+    if(introStart===undefined) {
+      introStart=now;
+      roomIntro.begin(camera);
+    }
+    motionTime=now;
+    motion.setCameraEnabled(true);
+    roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight,motion.current);
+    replay.disabled=false;
+    frame=requestAnimationFrame(sway);
+    return;
+  }
   opening = storyState.unfolding;
   motion.setCameraEnabled(storyState.phase==='waiting');
   motionTime = now;
@@ -371,6 +393,28 @@ function finish() {
 }
 
 function tick(now) {
+  if(SEATED_ONLY){
+    if(ready){
+      introStart ??= now;
+      gestures.update({unfolding:1,finale:0});
+      screenRoute+=(screenRouteTarget-screenRoute)*.12;
+      if(Math.abs(screenRouteTarget-screenRoute)<.0001)screenRoute=screenRouteTarget;
+      roomIntro.showSeated(now-introStart,sculpture,camera,root.clientWidth/root.clientHeight,screenRoute);
+      replay.disabled=false;
+    }
+    frame=requestAnimationFrame(tick);
+    return;
+  }
+  if(ROOM_ONLY) {
+    if(ready) {
+      introStart ??= now;
+      gestures?.update({unfolding:1,finale:0});
+      roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight);
+      replay.disabled=false;
+    }
+    frame=requestAnimationFrame(tick);
+    return;
+  }
   // Hold on the assembled grid if the figure is still being prepared.
   const elapsed = now-animationStart;
   if (!ready && elapsed>joinEnd) animationStart = now-joinEnd;
@@ -382,6 +426,9 @@ function tick(now) {
 }
 
 function play() {
+  screenRoute=screenRouteTarget=0;
+  if(sculpture) roomIntro.reset(sculpture);
+  introStart=undefined;
   if (sculpture) sculpture.position.y=0;
   facets.group.position.y=pivot.y;
   if (headMotion) headMotion.update(0,false);
@@ -394,6 +441,11 @@ function play() {
   root.classList.remove('finished');
   replay.disabled = true;
   motion.begin();
+  if (ROOM_ONLY || SEATED_ONLY) {
+    lastTime=0;
+    frame=requestAnimationFrame(tick);
+    return;
+  }
   if (ready && reduced.matches) {
     portraitStart=performance.now();
     lastTime = flightEnd;
@@ -419,7 +471,7 @@ function resize() {
   const resolution = renderer.getDrawingBufferSize(ruby.uniforms.resolution.value);
   figureImage.setSize(resolution.x, resolution.y);
   backdrop.setSize(Math.max(1, Math.round(resolution.x * .72)), Math.max(1, Math.round(resolution.y * .72)));
-  if (ready) {
+  if (ready && !ROOM_ONLY && !SEATED_ONLY) {
     if(lastTime===flightEnd) { sizeAndCamera(1); render(1); }
     else draw(lastTime);
   }

@@ -49,7 +49,7 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
   lid.rotation.x = -Math.PI/2;
   const cover = new THREE.Mesh(geometry,new THREE.ShaderMaterial({
     uniforms:{figureImage:{value:figureTexture},resolution:acrylic.uniforms.resolution,opacity:{value:0}},
-    side:THREE.DoubleSide,transparent:true,depthWrite:false,
+    side:THREE.DoubleSide,transparent:true,depthWrite:false,depthTest:false,
     vertexShader:`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`
       uniform sampler2D figureImage;
@@ -64,115 +64,9 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
   cover.renderOrder = 20;
   group.add(cover);
 
-  const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-  const planningFootprints=ring.map(entry=>({...entry,polygon:Array.from({length:4},()=>new THREE.Vector2()),depth:0}));
-  function footprint(mesh,camera,output) {
-    mesh.updateWorldMatrix(true,false);
-    for(let i=0;i<4;i++) {
-      const [x,y]=corners[i];
-      corner.set(x*width/2,y*height/2,0).applyMatrix4(mesh.matrixWorld);
-      projected.copy(corner).project(camera);
-      output.polygon[i].set(projected.x,projected.y);
-    }
-    mesh.getWorldPosition(cameraPoint).applyMatrix4(camera.matrixWorldInverse);
-    output.depth=-cameraPoint.z;
-    return output;
-  }
-  function contains(outer,point) {
-    let sign = 0;
-    for(let i=0;i<4;i++) {
-      const a=outer[i],b=outer[(i+1)%4];
-      const cross=(b.x-a.x)*(point.y-a.y)-(b.y-a.y)*(point.x-a.x);
-      if(Math.abs(cross)<1e-7) continue;
-      const next=Math.sign(cross);
-      if(sign && next!==sign) return false;
-      sign=next;
-    }
-    return sign!==0;
-  }
   const ringRadius=2.34;
-  const planningCamera=new THREE.PerspectiveCamera();
-  const planningCenter=new THREE.Vector3();
-  const planningRotation=new THREE.Quaternion();
-  const vertical=new THREE.Vector3(0,1,0);
-  let planKey='';
-  let events=[];
-  let knots=[{progress:0,angle:0},{progress:1,angle:1}];
-  let slopes=[1,1];
-
-  function poseRing(angle,faceAngle) {
-    for(const entry of ring) {
-      const azimuth=entry.slot*Math.PI/4+(faceAngle-Math.PI/2)*angle;
-      entry.mesh.position.set(ringRadius*Math.sin(azimuth),0,ringRadius*Math.cos(azimuth));
-      entry.mesh.rotation.set(0,azimuth,0);
-    }
-  }
-
-  function orbitPosition(progress) {
-    const value=THREE.MathUtils.clamp(progress,0,1);
-    let segment=0;
-    while(segment<knots.length-2 && value>knots[segment+1].progress) segment++;
-    const a=knots[segment],b=knots[segment+1];
-    const span=b.progress-a.progress;
-    const t=(value-a.progress)/span;
-    return (2*t*t*t-3*t*t+1)*a.angle+(t*t*t-2*t*t+t)*span*slopes[segment]
-      +(-2*t*t*t+3*t*t)*b.angle+(t*t*t-t*t)*span*slopes[segment+1];
-  }
-
-  function prepareOrbit(camera,faceAngle,progress) {
-    group.getWorldPosition(planningCenter);
-    const horizontal=Number(Math.hypot(camera.position.x-planningCenter.x,camera.position.z-planningCenter.z).toFixed(5));
-    const key=[horizontal,camera.position.y-planningCenter.y,faceAngle]
-      .map(value=>value.toFixed(5)).join('/');
-    if(key===planKey) return false;
-    const startCamera=camera.clone();
-    startCamera.position.set(planningCenter.x+horizontal*Math.sin(faceAngle),camera.position.y,
-      planningCenter.z+horizontal*Math.cos(faceAngle));
-    startCamera.lookAt(planningCenter.x,camera.position.y,planningCenter.z);
-    startCamera.updateMatrixWorld(true);
-
-    function findEvents(samples) {
-      const removed=new Set();
-      const found=[];
-      for(let sample=1;sample<=samples && found.length<7;sample++) {
-        const angle=sample/samples;
-        poseRing(angle,faceAngle);
-        planningCamera.copy(startCamera);
-        planningRotation.setFromAxisAngle(vertical,-angle*2*Math.PI);
-        planningCamera.position.sub(planningCenter).applyQuaternion(planningRotation).add(planningCenter);
-        planningCamera.quaternion.premultiply(planningRotation);
-        planningCamera.updateMatrixWorld(true);
-        const active=planningFootprints.filter(entry=>!removed.has(entry.slot));
-        for(const entry of active) footprint(entry.mesh,planningCamera,entry);
-        const target=active.find(far=>far.slot!==2 && active.some(near=>
-          near.slot!==far.slot && near.depth<far.depth-.002 &&
-          far.polygon.every(point=>contains(near.polygon,point))));
-        if(target) {
-          removed.add(target.slot);
-          found.push({slot:target.slot,angle});
-        }
-      }
-      return found;
-    }
-    let found=findEvents(4096);
-    if(found.length!==7) found=findEvents(16384);
-    if(found.length!==7) throw new Error('Unable to stage all seven facet occlusions');
-    events=found.map((event,index)=>({...event,progress:(12+index*14)/100}));
-    knots=[{progress:0,angle:0},...events,{progress:1,angle:1}];
-    const secants=knots.slice(1).map((point,index)=>
-      (point.angle-knots[index].angle)/(point.progress-knots[index].progress));
-    slopes=knots.map((point,index)=>{
-      if(index===0) return secants[0];
-      if(index===knots.length-1) return secants.at(-1);
-      const left=point.progress-knots[index-1].progress;
-      const right=knots[index+1].progress-point.progress;
-      const a=2*right+left,b=right+2*left;
-      return (a+b)/(a/secants[index-1]+b/secants[index]);
-    });
-    planKey=key;
-    poseRing(orbitPosition(progress),faceAngle);
-    return true;
-  }
+  const orbitPosition=progress=>THREE.MathUtils.clamp(progress,0,1);
+  const prepareOrbit=()=>false;
 
   function draw(state,faceAngle,coverScale,camera) {
     const {unfolding:u,orbit,finale}=state;
@@ -211,10 +105,8 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
             mesh.position.copy(destination);
             mesh.rotation.y=angle;
           }
-          // Terminal sheets stay on their original radial trajectories through collapse.
-          const entry=ring[slot];
-          const event=events.find(event=>event.slot===entry.slot);
-          mesh.visible=appear>0 && (u<1 || !event || orbit<event.progress);
+          // Preserve every pane in place; the expanding final cover occludes the ring.
+          mesh.visible=appear>0;
         } else mesh.visible=collapse<1;
       });
     });
