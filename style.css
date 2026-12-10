@@ -27,3 +27,7 @@ body { overflow: hidden; background: #000; }
 }
 
 #scene { touch-action: none; }
+
+#route-nav{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:7px;border-radius:28px;background:#1119;backdrop-filter:blur(12px)}
+#route-nav button{width:34px;height:34px;border:1px solid #ffffff50;border-radius:50%;background:#ffffff12;color:white;cursor:pointer;font:14px sans-serif}
+#route-nav button:hover,#route-nav button[aria-current="step"]{background:white;color:#111}

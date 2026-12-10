@@ -1,4 +1,4 @@
-import {createSeatedRoom} from './seated-room.js?v=25';
+import {createSeatedRoom} from './seated-room.js?v=20261210-room-3';
 import * as THREE from '../vendor/three.module.js';
 import {smooth} from './story.js';
 
@@ -18,7 +18,9 @@ export function createRoomIntro(renderer) {
   const lightDirections=[new THREE.Vector3(-1,0,.06).normalize(),new THREE.Vector3(0,1,.06).normalize(),new THREE.Vector3(1,0,.06).normalize()];
   let portraitBounds;
   let previousCamera;
-  const seatedRoom=createSeatedRoom();
+  let seatedRoom;
+  const ensureSeated=()=>seatedRoom??=createSeatedRoom();
+
   let seatingStarted=false;
   const cubeCenter=new THREE.Vector3(-.15,2.706,-.028);
   const assemblyRotation=new THREE.Quaternion();
@@ -116,18 +118,19 @@ export function createRoomIntro(renderer) {
   pocketBox(8,.16,.25,0,4.3,-4.7);
   const frontLight=new THREE.PointLight(0xffcf18,0,30,1);scene.add(frontLight);
   return {
+    preload(section){return section===5?ensureSeated().preload(renderer):renderer.compileAsync(scene,camera);},
     begin(sourceCamera){previousCamera=sourceCamera.clone();portraitBounds=undefined;seatingStarted=false;},
-    reset(figure){seatedRoom.reset(figure);seatingStarted=false;},
-    showSeated(elapsed,figure,sourceCamera,aspect,route=0){
-      if(!seatingStarted){seatedRoom.begin(figure,sourceCamera);seatingStarted=true;}
-      seatedRoom.render(8+elapsed/1000,figure,renderer,aspect,route);
+    reset(figure){seatedRoom?.reset(figure);seatingStarted=false;},
+    showSeated(elapsed,figure,sourceCamera,aspect,route=0,release=0){
+      if(!seatingStarted){ensureSeated().begin(figure,sourceCamera);seatingStarted=true;}
+      seatedRoom.render(8+elapsed/1000,figure,renderer,aspect,route,release);
     },
-    duration:23000,
+    duration:65000,
     render(elapsed,sculpture,aspect,pointer={x:0,y:0}) {
       const t=elapsed/1000;
-      if(t>=15) {
-        if(!seatingStarted){seatedRoom.begin(sculpture,camera);seatingStarted=true;}
-        seatedRoom.render(t-15,sculpture,renderer,aspect);
+      if(t>=9.5) {
+        if(!seatingStarted){ensureSeated().begin(sculpture,camera);seatingStarted=true;}
+        seatedRoom.render(Math.max(0,t-9.5),sculpture,renderer,aspect);
         return;
       }
       const whiteOpacity=1-smooth((t-12.5)/2.5);

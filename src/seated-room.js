@@ -1,14 +1,16 @@
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {createRoomProps} from './room-props.js';
 import {smooth} from './story.js';
 
 export function createSeatedRoom(){
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0x39cf00);
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);
   scene.add(new THREE.HemisphereLight(0xffffff,0x55524e,1.3));
   const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-5,9,8);scene.add(key);
   const material=new THREE.MeshStandardMaterial({color:0x92918e,roughness:.88});
   const dark=new THREE.MeshStandardMaterial({color:0x353533,roughness:1});
   const chair=new THREE.Group();scene.add(chair);
+  const props=createRoomProps();scene.add(props.root);
   let initial, bones, floorY=-5, baselineCamera,seatHip=2.2;
   const bodyOffset=new THREE.Vector3();
   const feetRest=new Map();
@@ -94,7 +96,7 @@ export function createSeatedRoom(){
   const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(18),3));roadGeometry.setIndex([0,1,2,0,2,3,3,2,4,3,4,5]);
   const whiteSurface=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false,transparent:true,depthWrite:false});
   sheet.material=whiteSurface;
-  const roadMaterial=new THREE.MeshBasicMaterial({color:0xe1e4e8,side:THREE.DoubleSide,toneMapped:false,depthWrite:false});
+  const roadMaterial=new THREE.MeshBasicMaterial({color:0x777777,side:THREE.DoubleSide,toneMapped:false});
   const road=new THREE.Mesh(roadGeometry,roadMaterial);road.renderOrder=-1;scene.add(road);
   let visitor,visitorBones;
   const gift=new THREE.Mesh(new RoundedBoxGeometry(1.17,1.17,1.17,4,.025),new THREE.MeshStandardMaterial({color:0xb51b23,roughness:.36}));
@@ -125,6 +127,13 @@ export function createSeatedRoom(){
       const oldElbow=elbow.quaternion.clone();aim(elbow,wrist,end.sub(elbow.getWorldPosition(new THREE.Vector3())));const bent=elbow.quaternion.clone();elbow.quaternion.copy(oldElbow).slerp(bent,amount);elbow.updateWorldMatrix(false,true);
     }
   }
+  const roomMaterials=[material,dark,upholstery,trim,architecture.children[0].material,contact.material];
+  props.root.traverse(node=>{if(node.material&&!roomMaterials.includes(node.material))roomMaterials.push(node.material);});
+  const thought=new THREE.Group();scene.add(thought);
+  for(let i=0;i<4;i++){const face=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));face.rotation.y=i*Math.PI/2;face.position.set(Math.sin(i*Math.PI/2)*.585,0,Math.cos(i*Math.PI/2)*.585);thought.add(face);}
+  const wordCanvas=document.createElement('canvas');wordCanvas.width=1024;wordCanvas.height=256;
+  const wordTexture=new THREE.CanvasTexture(wordCanvas);
+  const word=new THREE.Sprite(new THREE.SpriteMaterial({map:wordTexture,transparent:true,depthTest:false}));word.scale.set(8,2,1);scene.add(word);let currentWord='';
   const orbitCamera=new THREE.PerspectiveCamera();
   const v=new THREE.Vector3();
   function aim(node,child,direction){
@@ -135,6 +144,7 @@ export function createSeatedRoom(){
     node.updateWorldMatrix(false,true);
   }
   return {
+    preload(renderer){return renderer.compileAsync(scene,orbitCamera);},
     begin(figure,camera){
       baselineCamera=camera.clone();
       if(visitor)actorScene.remove(visitor);
@@ -146,7 +156,7 @@ export function createSeatedRoom(){
       const figureBounds=new THREE.Box3().setFromObject(figure,true);
       floorY=figureBounds.min.y-.08;
       bodyOffset.copy(figureBounds.getCenter(new THREE.Vector3())).sub(figure.position);
-      architecture.position.y=chair.position.y=floorY;
+      architecture.position.y=chair.position.y=props.root.position.y=floorY;
       chair.position.z=2.4;
       contact.position.set(0,floorY+.09,2.4);
       feetRest.clear();
@@ -159,7 +169,7 @@ export function createSeatedRoom(){
       chair.scale.y=(seatHip-.12)/2.21;
     },
     reset(figure){if(!initial)return;figure.position.copy(initial.position);figure.quaternion.copy(initial.quaternion);figure.scale.copy(initial.scale);for(const {node,q} of bones.values())node.quaternion.copy(q);initial=undefined;},
-    render(seconds,figure,renderer,aspect,rawRoute=0){
+    render(seconds,figure,renderer,aspect,rawRoute=0,releaseProgress){
       const route=Math.min(rawRoute,1);
       const delivery=THREE.MathUtils.clamp((rawRoute-1)/.6,0,1);
       const turn=smooth(seconds/2.5);
@@ -204,6 +214,7 @@ export function createSeatedRoom(){
       }
       // Camera travel reveals the already-built room; its geometry never fades in.
       orbitCamera.copy(baselineCamera);
+      orbitCamera.far=Math.max(baselineCamera.far,3000);
       const mobile=1-smooth((aspect-.75)/.65);
       const fit=Math.max(1,THREE.MathUtils.lerp(.85,1.15,mobile)/aspect);
       const end=new THREE.Vector3(-21.5*fit,floorY+4.55+(fit-1)*1.3,8*fit);
@@ -230,7 +241,25 @@ export function createSeatedRoom(){
         });
         platformGeometry.attributes.position.needsUpdate=true;platformGeometry.computeVertexNormals();platformGeometry.computeBoundingSphere();
       }
-      const deploy=smooth((seconds-8.6)/2.4);
+      const decor=seconds-8;
+      const cleared=decor>=14;
+      props.speakers.visible=decor>=2 && !cleared;
+      props.table.visible=decor>=6 && !cleared;
+      props.books.visible=decor>=10 && !cleared;
+      const head=bones.get('head')?.node;
+      thought.position.copy(head?head.getWorldPosition(new THREE.Vector3()):figure.position.clone().add(new THREE.Vector3(0,3,0)));
+      thought.quaternion.copy(figure.quaternion);
+      thought.children.forEach((face,i)=>{const starts=[0,0,4,8];const t=(decor-starts[i])/2;face.material.opacity=t>0&&t<1?Math.sin(t*Math.PI)*.24:0;});
+      const clap=Math.sin(smooth((decor-12)/1.2)*Math.PI);
+      if(decor>=12&&decor<14)handsToBox(bones,figure.position.clone().add(new THREE.Vector3(0,1,-1.4)),clap);
+      const swipeIndex=Math.floor((decor-18)/4);
+      const label=['уроборос','ластик','прошлое','экран'][swipeIndex]??'';
+      word.visible=!!label && decor<34;
+      if(label!==currentWord){const c=wordCanvas.getContext('2d');c.clearRect(0,0,1024,256);c.fillStyle='#fff';c.font='48px sans-serif';c.textAlign='center';c.fillText(label,512,150);wordTexture.needsUpdate=true;currentWord=label;}
+      word.position.copy(new THREE.Vector3(-3,floorY+4,-3));
+      if(swipeIndex>=0&&swipeIndex<4){const pulse=Math.sin(Math.PI*smooth(((decor-18)%4)/1.2));const arm=bones.get('upperarm01R')?.node;if(arm)arm.rotateZ(-.32*pulse);const finger=bones.get('finger2-1R')?.node;if(finger)finger.rotateZ(.45*pulse);}
+      const screenTime=decor-34;
+      const deploy=smooth(screenTime/2.4);
       screen.visible=seconds>=8;
       const distance=orbitCamera.position.distanceTo(target)+3;
       const halfHeight=distance*Math.tan(THREE.MathUtils.degToRad(orbitCamera.fov/2));
@@ -238,7 +267,13 @@ export function createSeatedRoom(){
       // Fixed landscape canvas at every viewport size.
       const screenHeight=screenWidth/(5/3);
       screen.quaternion.copy(orbitCamera.quaternion);
-      const screenCenter=new THREE.Vector3(halfHeight*aspect*orbitCamera.projectionMatrix.elements[8],halfHeight*(THREE.MathUtils.lerp(.28,.05,mobile)+orbitCamera.projectionMatrix.elements[9]),-distance).applyQuaternion(orbitCamera.quaternion).add(orbitCamera.position);
+      // Put the physical floor's vanishing point in the lower quarter of the screen.
+      orbitCamera.updateMatrixWorld(true);
+      const forward=new THREE.Vector3(0,0,-1).applyQuaternion(orbitCamera.quaternion);
+      const horizontal=forward.clone().setY(0).normalize();
+      const horizonPoint=orbitCamera.position.clone().addScaledVector(horizontal,100000).project(orbitCamera);
+      const screenCenterY=horizonPoint.y+screenHeight/(4*halfHeight);
+      const screenCenter=new THREE.Vector3(halfHeight*aspect*orbitCamera.projectionMatrix.elements[8],halfHeight*(screenCenterY+orbitCamera.projectionMatrix.elements[9]),-distance).applyQuaternion(orbitCamera.quaternion).add(orbitCamera.position);
       screen.position.copy(screenCenter);
       casing.position.y=screenHeight/2;casing.scale.x=screenWidth+.18;
       sheet.visible=leftBorder.visible=rightBorder.visible=bottomBar.visible=deploy>0;
@@ -248,28 +283,37 @@ export function createSeatedRoom(){
       casing.visible=leftBorder.visible=rightBorder.visible=bottomBar.visible=false;
       const extension=smooth(route/.14);
       road.visible=extension>0;
-      const right=new THREE.Vector3(1,0,0).applyQuaternion(orbitCamera.quaternion);
-      const up=new THREE.Vector3(0,1,0).applyQuaternion(orbitCamera.quaternion);
       const roadY=floorY+.095;
-      const start=screenCenter.clone().addScaledVector(up,-(screenCenter.y-roadY)/Math.max(.1,up.y));
-      start.y=roadY;
-      // Open the existing sheet down to the shared floor without raising the road.
-      const gap=Math.max(0,(screenCenter.y-screenHeight/2*up.y-roadY)/Math.max(.1,up.y));
-      sheet.scale.y=screenHeight*deploy+gap*smooth(route/.14);
-      sheet.position.y=screenHeight/2-sheet.scale.y/2;
-      portalCenter.copy(start);
-      const forward=new THREE.Vector3(0,0,-1).applyQuaternion(orbitCamera.quaternion);
-      // The approach lies on the floor, left of the chair, rather than in its volume.
-      floorRay.setFromCamera(new THREE.Vector2(-.12,-.82),orbitCamera);
-      const landing=floorRay.ray.intersectPlane(floorPlane,new THREE.Vector3()) ?? new THREE.Vector3(-2,floorY+.075,0);
-      landing.y=roadY;
+      // A single, constant-width floor road supplies the perspective on both sides
+      // of the screen, with a uniform grey surface.
+      floorPlane.constant=-roadY;
+      floorRay.setFromCamera(new THREE.Vector2(0,-.75),orbitCamera);
+      const landing=floorRay.ray.intersectPlane(floorPlane,new THREE.Vector3()) ?? new THREE.Vector3(-2,roadY,0);
+      floorRay.setFromCamera(new THREE.Vector2(0,horizonPoint.y),orbitCamera);
+      const direction=floorRay.ray.direction.clone().setY(0).normalize();
+      // End the road behind the chair, towards the screen, on its floor plane.
+      const chairDepth=chair.position.clone().sub(landing).dot(direction);
+      landing.addScaledVector(direction,Math.max(6.5,chairDepth+5.2));
       roadLanding.copy(landing);
-      const direction=start.clone().sub(landing).setY(0).normalize();
-      roadInterior.copy(start).addScaledVector(direction,100);
-      const near=start.clone().lerp(landing,extension);
-      right.crossVectors(direction,new THREE.Vector3(0,1,0)).normalize();
-      const width=1.6;
-      [roadInterior.clone().addScaledVector(right,-width),roadInterior.clone().addScaledVector(right,width),start.clone().addScaledVector(right,width),start.clone().addScaledVector(right,-width),near.clone().addScaledVector(right,width),near.clone().addScaledVector(right,-width)].forEach((point,i)=>roadGeometry.attributes.position.setXYZ(i,point.x,point.y,point.z));
+      const right=new THREE.Vector3().crossVectors(direction,new THREE.Vector3(0,1,0)).normalize();
+      const start=landing.clone().addScaledVector(direction,35);
+      portalCenter.copy(start);
+      roadInterior.copy(landing).addScaledVector(direction,1400);
+      // Interpolate projected depth: a linear world-space reveal jumps forward
+      // at the end and exposes the inner road immediately on the first scroll.
+      const landingDepth=landing.clone().sub(orbitCamera.position).dot(direction);
+      const farDepth=roadInterior.clone().sub(orbitCamera.position).dot(direction);
+      const frontDepth=1/THREE.MathUtils.lerp(1/farDepth,1/landingDepth,extension);
+      const near=landing.clone().addScaledVector(direction,frontDepth-landingDepth);
+      const middle=roadInterior.clone().lerp(near,.5);
+      floorRay.setFromCamera(new THREE.Vector2(.60,-.75),orbitCamera);
+      const roadEdge=floorRay.ray.intersectPlane(floorPlane,new THREE.Vector3());
+      const width=roadEdge?Math.min(3,Math.abs(roadEdge.clone().sub(landing).dot(right))):3;
+      const rows=[[roadInterior,-width],[roadInterior,width],[middle,width],[middle,-width],[near,width],[near,-width]];
+      rows.forEach(([center,offset],i)=>{
+        const point=center.clone().addScaledVector(right,offset);
+        roadGeometry.attributes.position.setXYZ(i,point.x,point.y,point.z);
+      });
       roadGeometry.attributes.position.needsUpdate=true;roadGeometry.computeBoundingSphere();
       // Every waypoint is on the same floor plane, including the long inner road.
       const stand=new THREE.Vector3(initial.position.x,initial.position.y,initial.position.z+2.4);
@@ -279,15 +323,15 @@ export function createSeatedRoom(){
       if(route>.20){
         let point;
         if(route<.32){
-          const fraction=(route-.20)/.12;
+          const fraction=smooth((route-.20)/.12);
           point=stand.clone().lerp(atFloor(landing),fraction);
           walked=stand.distanceTo(atFloor(landing))*fraction;
         }else if(route<.50){
-          const fraction=(route-.32)/.18;
+          const fraction=smooth((route-.32)/.18);
           point=atFloor(landing.clone().lerp(start,fraction));
           walked=stand.distanceTo(atFloor(landing))+landing.distanceTo(start)*fraction;
         }else{
-          const fraction=(route-.50)/.50;
+          const fraction=smooth((route-.50)/.50);
           point=atFloor(start.clone().addScaledVector(direction,45*fraction));
           walked=stand.distanceTo(atFloor(landing))+landing.distanceTo(start)+45*fraction;
         }
@@ -296,29 +340,31 @@ export function createSeatedRoom(){
         const approachHeading=Math.atan2(landing.x-stand.x,landing.z-stand.z);
         const yaw=route<.32?approachHeading:THREE.MathUtils.lerp(approachHeading,heading,smooth((route-.30)/.04));
         figure.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),yaw);
-        const stride=Math.sin(walked*Math.PI/1.2)*.24*(1-smooth((route-.97)/.03));
+        const stride=Math.sin(walked*Math.PI/1.8)*.12*(1-smooth((route-.97)/.03));
         for(const [side,sign] of [['L',1],['R',-1]]){
           const upper=bones.get('upperleg01'+side)?.node,lower=bones.get('lowerleg01'+side)?.node,foot=bones.get('foot'+side)?.node;
           if(upper&&lower&&foot){upper.quaternion.copy(bones.get('upperleg01'+side).q);lower.quaternion.copy(bones.get('lowerleg01'+side).q);foot.quaternion.copy(bones.get('foot'+side).q);upper.rotateX(stride*sign);lower.rotateX(Math.max(0,-stride*sign)*.6);}
         }
       }
       figure.visible=true;
-      const whiteout=smooth((route-.44)/.10);
-      scene.background.set(0x39cf00).lerp(new THREE.Color(0xffffff),whiteout);
-      chair.visible=architecture.visible=contact.visible=whiteout<1;
-      screen.visible=seconds>=8 && whiteout<1;
-      screen.scale.setScalar(1+whiteout*7);
+      const whiteout=smooth((route-.34)/.32);
+      scene.background.set(0x000000).lerp(new THREE.Color(0xffffff),whiteout);
+      chair.visible=architecture.visible=contact.visible=props.root.visible=whiteout<1;
+      screen.visible=screenTime>=0 && whiteout<1;
+      for(const mat of roomMaterials){mat.transparent=whiteout>0 || mat===contact.material;mat.opacity=1-whiteout;mat.depthWrite=whiteout===0 && mat!==contact.material;}
+      whiteSurface.opacity=1-whiteout;
+      screen.scale.setScalar(1+whiteout*3);
       screen.position.lerp(new THREE.Vector3(0,0,-distance).applyQuaternion(orbitCamera.quaternion).add(orbitCamera.position),whiteout);
-      sheet.renderOrder=whiteout>0?100:0;whiteSurface.depthTest=whiteout===0;
-      const rise=smooth((route-.54)/.08);
+      sheet.renderOrder=0;whiteSurface.depthTest=true;
+      const rise=smooth((route-.38)/.28);
       if(rise>0){
         const centre=figure.position.clone().add(bodyOffset);
         // Negative azimuth is clockwise when viewed from above; one and a half turns to finish facing the actor.
-        const orbit=THREE.MathUtils.clamp((route-.62)/.38,0,1);
+        const orbit=smooth((route-.66)/.34);
         const azimuth=Math.atan2(-direction.x,-direction.z)-orbit*3*Math.PI;
-        const radius=14*Math.max(1,.7/aspect);
+        const radius=18*Math.max(1,.7/aspect);
         const elevated=orbitCamera.clone();
-        elevated.position.copy(centre).add(new THREE.Vector3(radius*Math.sin(azimuth),radius,radius*Math.cos(azimuth)));
+        elevated.position.copy(centre).add(new THREE.Vector3(radius*Math.sin(azimuth),radius*.45*(1-smooth((route-.88)/.12)),radius*Math.cos(azimuth)));
         elevated.lookAt(centre);elevated.fov=42;
         orbitCamera.position.lerp(elevated.position,rise);orbitCamera.quaternion.slerp(elevated.quaternion,rise);
         orbitCamera.fov=THREE.MathUtils.lerp(orbitCamera.fov,42,rise);orbitCamera.updateProjectionMatrix();
@@ -330,24 +376,36 @@ export function createSeatedRoom(){
         for(const {node,q} of visitorBones.values())node.quaternion.copy(q);
         const approach=smooth(delivery/.36);
         visitor.scale.copy(initial.scale);
-        visitor.position.copy(figure.position).addScaledVector(direction,THREE.MathUtils.lerp(18,3.8,approach));
+        visitor.position.copy(figure.position).addScaledVector(direction,THREE.MathUtils.lerp(12,3.8,approach));
         visitor.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(-direction.x,-direction.z));
         visitor.updateMatrixWorld(true);
         const exchange=figure.position.clone().addScaledVector(direction,1.8).add(new THREE.Vector3(0,.65,0));
         const carried=visitor.position.clone().addScaledVector(direction,-1.2).add(new THREE.Vector3(0,.65,0));
         gift.position.copy(carried).lerp(exchange,smooth((delivery-.34)/.18));
         gift.quaternion.copy(figure.quaternion);
-        const releasing=smooth((delivery-.85)/.15);
         figure.updateMatrixWorld(true);
-        handsToBox(visitorBones,gift.position,(1-smooth((delivery-.58)/.15)));
-        handsToBox(bones,gift.position,smooth((delivery-.30)/.18)*(1-releasing));
+        // Release uses elapsed seconds, avoiding two nested easing curves that
+        // squeeze most of the arm movement into a short part of the camera move.
+        const release=releaseProgress ?? THREE.MathUtils.clamp((delivery-.55)/.45,0,1);
+        handsToBox(visitorBones,gift.position,1-smooth(release));
+        // The recipient never reaches for or holds the box.
         const step=Math.sin(approach*22*Math.PI)*.17*(1-smooth((delivery-.30)/.06));
         for(const [side,sign] of [['L',1],['R',-1]]){const leg=visitorBones.get('upperleg01'+side)?.node;if(leg)leg.rotateX(step*sign);}
-        const above=smooth((delivery-.58)/.28);
-        if(above>0){
-          const top=orbitCamera.clone();top.position.copy(gift.position).add(new THREE.Vector3(0,6.5,.001));top.up.copy(direction);top.lookAt(gift.position);
-          orbitCamera.position.lerp(top.position,above);orbitCamera.quaternion.slerp(top.quaternion,above);orbitCamera.fov=THREE.MathUtils.lerp(42,36,above);orbitCamera.updateProjectionMatrix();
-        }
+        // Dolly towards the arriving man, then tilt continuously from the
+        // horizon to a vertical downward view. Keep the same screen-up axis.
+        const tilt=smooth((delivery-.34)/.56)*Math.PI/2;
+        const radius=THREE.MathUtils.lerp(18*Math.max(1,.7/aspect),6.5,smooth(delivery/.90));
+        const close=orbitCamera.clone();
+        close.up.set(0,1,0);
+        close.position.copy(exchange).addScaledVector(direction,radius);
+        close.lookAt(exchange);
+        close.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),-tilt));
+        close.position.copy(exchange).addScaledVector(direction,radius*Math.cos(tilt));
+        close.position.y+=radius*Math.sin(tilt);
+        const join=smooth(delivery/.22);
+        orbitCamera.position.lerp(close.position,join);orbitCamera.quaternion.slerp(close.quaternion,join);
+        orbitCamera.fov=THREE.MathUtils.lerp(42,36,smooth(delivery/.90));orbitCamera.updateProjectionMatrix();
+        orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       }
       const parent=figure.parent;scene.add(figure);renderer.setRenderTarget(null);renderer.render(scene,orbitCamera);
       // Keep the actor visible on the road when the portal becomes the background.

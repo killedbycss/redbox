@@ -1,4 +1,4 @@
-import {createRoomIntro} from './room-intro.js?v=20261209-18';
+import {createRoomIntro} from './room-intro.js?v=20261210-room-3';
 import { createStory, smooth } from './story.js';
 import { createGestures } from './gestures.js';
 import { createHeadMotion } from './head-motion.js';
@@ -8,7 +8,7 @@ import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 import { createAcrylic, textureClay } from './materials.js';
 import { createMotion } from './motion.js';
-const bustAsset = new Uint8Array(await (await fetch(new URL('../assets/bust.glb', import.meta.url))).arrayBuffer());
+const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 
 const root = document.querySelector('#experience');
 const canvas = document.querySelector('#scene');
@@ -33,8 +33,17 @@ renderer.shadowMap.autoUpdate = false;
 // Temporary scene isolation. Set false to restore the full sequence.
 const ROOM_ONLY = false;
 // Temporary direct entry; the complete route is preserved below.
-const SEATED_ONLY = true;
-let screenRoute=0,screenRouteTarget=0;
+let SEATED_ONLY = false;
+let selectedSection=1;
+let screenRoute=0,screenRouteTarget=0,screenRouteTime=0;
+let deliveryAnimation;
+const DELIVERY_TRIGGER=1.20;
+const DELIVERY_END=1.60;
+const DELIVERY_DURATION=10000;
+const HAND_RELEASE_DELAY=2000;
+const HAND_RELEASE_DURATION=7500;
+const SCROLL_DISTANCE=18000;
+const SCROLL_LEAD=.10;
 const roomIntro = createRoomIntro(renderer);
 let introStart;
 
@@ -314,7 +323,15 @@ function draw(time) {
 }
 
 function scrub(delta) {
-  if(SEATED_ONLY && ready){screenRouteTarget=THREE.MathUtils.clamp(screenRouteTarget+delta/7200,0,1.6);return;}
+  if(SEATED_ONLY && ready){
+    if(performance.now()-introStart<34000)return;
+    // Once the camera move starts, its clock also drives the release of the box.
+    if(deliveryAnimation)return;
+    const requested=screenRouteTarget+delta/SCROLL_DISTANCE;
+    // Bound trackpad inertia so a flick cannot queue several scenes ahead.
+    screenRouteTarget=THREE.MathUtils.clamp(requested,Math.max(0,screenRoute-SCROLL_LEAD),Math.min(DELIVERY_TRIGGER,screenRoute+SCROLL_LEAD));
+    return;
+  }
   if (!ready || lastTime !== flightEnd) return;
   story.scroll(delta,performance.now());
   requestSway();
@@ -367,6 +384,7 @@ function sway(now) {
     }
     motionTime=now;
     motion.setCameraEnabled(true);
+    if(now-introStart>=17500){SEATED_ONLY=true;selectedSection=4;introStart=now-(now-introStart-17500);frame=requestAnimationFrame(tick);return;}
     roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight,motion.current);
     replay.disabled=false;
     frame=requestAnimationFrame(sway);
@@ -397,9 +415,25 @@ function tick(now) {
     if(ready){
       introStart ??= now;
       gestures.update({unfolding:1,finale:0});
-      screenRoute+=(screenRouteTarget-screenRoute)*.12;
-      if(Math.abs(screenRouteTarget-screenRoute)<.0001)screenRoute=screenRouteTarget;
-      roomIntro.showSeated(now-introStart,sculpture,camera,root.clientWidth/root.clientHeight,screenRoute);
+      const routeDelta=screenRouteTime?Math.min(now-screenRouteTime,50):16;
+      screenRouteTime=now;
+      if(!deliveryAnimation){
+        const easedStep=(screenRouteTarget-screenRoute)*(1-Math.exp(-routeDelta/500));
+        const maxSpeed=THREE.MathUtils.lerp(.035,.10,smooth((screenRoute-.14)/.08));
+        const maxStep=maxSpeed*routeDelta/1000;
+        screenRoute+=THREE.MathUtils.clamp(easedStep,-maxStep,maxStep);
+        if(Math.abs(screenRouteTarget-screenRoute)<.0001)screenRoute=screenRouteTarget;
+        if(screenRouteTarget>=DELIVERY_TRIGGER && screenRoute>=DELIVERY_TRIGGER-.001){
+          deliveryAnimation={start:now,from:screenRoute};
+        }
+      }
+      if(deliveryAnimation){
+        const progress=smooth((now-deliveryAnimation.start)/DELIVERY_DURATION);
+        screenRoute=THREE.MathUtils.lerp(deliveryAnimation.from,DELIVERY_END,progress);
+        screenRouteTarget=screenRoute;
+      }
+      const release=deliveryAnimation?THREE.MathUtils.clamp((now-deliveryAnimation.start-HAND_RELEASE_DELAY)/HAND_RELEASE_DURATION,0,1):0;
+      roomIntro.showSeated(now-introStart,sculpture,camera,root.clientWidth/root.clientHeight,screenRoute,release);
       replay.disabled=false;
     }
     frame=requestAnimationFrame(tick);
@@ -426,7 +460,8 @@ function tick(now) {
 }
 
 function play() {
-  screenRoute=screenRouteTarget=0;
+  SEATED_ONLY=false;selectedSection=1;
+  screenRoute=screenRouteTarget=0;screenRouteTime=0;deliveryAnimation=undefined;
   if(sculpture) roomIntro.reset(sculpture);
   introStart=undefined;
   if (sculpture) sculpture.position.y=0;
@@ -484,8 +519,38 @@ reduced.addEventListener('change', () => {
   if (!reduced.matches && lastTime === flightEnd) replay.disabled = false;
 });
 
-const bytes = bustAsset.buffer.slice(bustAsset.byteOffset, bustAsset.byteOffset + bustAsset.byteLength);
+let warmRevision=0;
+const warmCache=new Map();
+function queueWarmup(active){
+ const revision=++warmRevision;
+ const order=[active,active+1,active-1,...[1,2,3,4,5].sort((a,b)=>Math.abs(a-active)-Math.abs(b-active))].filter((n,i,a)=>n>=1&&n<=5&&a.indexOf(n)===i);
+ (async()=>{for(const section of order){await new Promise(resolve=>(globalThis.requestIdleCallback??(fn=>setTimeout(fn,80)))(resolve,{timeout:1500}));if(revision!==warmRevision)return;const key=section<=3?'portrait':section;if(!warmCache.has(key))warmCache.set(key,section<=3?renderer.compileAsync(scene,camera):roomIntro.preload(section));try{await warmCache.get(key);}catch(error){warmCache.delete(key);console.warn('Background preparation will retry',error);}}})();
+}
+
+const routeNav=document.createElement('nav');routeNav.id='route-nav';routeNav.setAttribute('aria-label','Разделы истории');root.append(routeNav);
+const sectionNames=['Загрузка','Грани в круг','После щелчка','Комната с креслом','Белая комната'];
+function selectSection(section){
+ if(!ready)return;
+ if(frame)cancelAnimationFrame(frame);
+ roomIntro.reset(sculpture);SEATED_ONLY=false;screenRoute=screenRouteTarget=0;screenRouteTime=0;deliveryAnimation=undefined;introStart=undefined;
+ selectedSection=section;queueWarmup(section);root.classList.add('finished');
+ if(section===1){play();return;}
+ if(section===2||section===3){
+   lastTime=flightEnd;draw(flightEnd);motion.finish();story.reset(performance.now());
+   if(section===3)story.scroll(1,performance.now());
+   motionTime=performance.now();frame=requestAnimationFrame(sway);
+ }else{
+   SEATED_ONLY=true;introStart=performance.now()-(section===5?36000:0);
+   if(section===5)screenRoute=screenRouteTarget=.34;
+   frame=requestAnimationFrame(tick);
+ }
+ for(const b of routeNav.children)b.setAttribute('aria-current',Number(b.dataset.section)===section?'step':'false');
+}
+sectionNames.forEach((name,i)=>{const b=document.createElement('button');b.type='button';b.textContent=String(i+1);b.title=`${i+1} — ${name}`;b.setAttribute('aria-label',b.title);b.dataset.section=i+1;b.addEventListener('click',()=>selectSection(i+1));routeNav.append(b);});
+window.addEventListener('keydown',e=>{if(/^[1-5]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();selectSection(Number(e.key));}});
+
 if (!reduced.matches) play();
+const bytes = await bustAsset;
 new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   sculpture = bust;
   sculpture.updateMatrixWorld(true);
@@ -523,6 +588,6 @@ new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   orbitCamera.updateProjectionMatrix();
   orbitCamera.updateMatrixWorld(true);
   facets.prepareOrbit(orbitCamera,faceAngle,0);
-  ready = true;
+  ready = true;queueWarmup(selectedSection);
   if (reduced.matches || !frame) play();
 }, error => console.error('Unable to load the bust geometry', error));
