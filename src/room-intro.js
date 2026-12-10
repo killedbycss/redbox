@@ -1,4 +1,4 @@
-import {createSeatedRoom} from './seated-room.js?v=20261210-room-3';
+import {createSeatedRoom} from './seated-room.js?v=20261210-worlds-1';
 import * as THREE from '../vendor/three.module.js';
 import {smooth} from './story.js';
 
@@ -22,6 +22,10 @@ export function createRoomIntro(renderer) {
   const ensureSeated=()=>seatedRoom??=createSeatedRoom();
 
   let seatingStarted=false;
+  let transitionTexture;
+  const dissolveScene=new THREE.Scene(),dissolveCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const dissolveMaterial=new THREE.MeshBasicMaterial({transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
+  dissolveScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),dissolveMaterial));
   const cubeCenter=new THREE.Vector3(-.15,2.706,-.028);
   const assemblyRotation=new THREE.Quaternion();
   const baseDirections=[new THREE.Vector3(-1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(1,0,0)];
@@ -44,12 +48,12 @@ export function createRoomIntro(renderer) {
       vec3 right=normalize(cross(axis,vec3(0.,0.,1.)));vec3 up=cross(right,axis);
       float distance=dot(delta,axis);float spread=.585+max(distance,0.)*.46;
       float edge=max(abs(dot(delta,right)),abs(dot(delta,up)));
-      float cone=step(edge,spread)*step(0.,distance);
+      float cone=(1.-smoothstep(spread-.05,spread+.05,edge))*step(0.,distance);
       for(int sampleIndex=0;sampleIndex<24;sampleIndex++) {
         vec3 probe=mix(cameraPosition,worldPoint,float(sampleIndex)/23.)-lightPositions[i];
         float along=dot(probe,axis);float width=.585+max(along,0.)*.46;
         float across=max(abs(dot(probe,right)),abs(dot(probe,up)));
-        cone=max(cone,step(across,width)*step(0.,along));
+        cone=max(cone,(1.-smoothstep(width-.05,width+.05,across))*step(0.,along));
       }
       lit+=cone;}
     lit=clamp(lit*arrival,0.,1.);
@@ -61,7 +65,7 @@ export function createRoomIntro(renderer) {
     for(int sampleIndex=0;sampleIndex<32;sampleIndex++) {
       vec3 local=eye+ray*(float(sampleIndex)/31.);
       float spread=.585+max(local.z,0.)*.46;
-      green=max(green,step(max(abs(local.x),abs(local.y)),spread)*step(.02,local.z)*step(local.z,14.));
+      green=max(green,(1.-smoothstep(spread-.06,spread+.06,max(abs(local.x),abs(local.y))))*step(.02,local.z)*step(local.z,14.));
     }
     green*=greenActive;
     if(pocket>.5 && green<.5) discard;
@@ -71,7 +75,7 @@ export function createRoomIntro(renderer) {
     float seams=(1.-smoothstep(.475,.49,max(grid.x,grid.y)));
     float floorDetail=mix(1.,.82+.18*seams,abs(worldNormal.y));
     vec3 yellow=vec3(1.,.64,.012)*lit*shade*floorDetail;
-    vec3 emerald=vec3(.055,1.,.006)*shade*floorDetail;
+    vec3 emerald=vec3(.035)*shade*floorDetail;
     vec3 color=mix(yellow,emerald,green);
     gl_FragColor=vec4(color,1.);
     #include <tonemapping_fragment>
@@ -103,7 +107,7 @@ export function createRoomIntro(renderer) {
     panes.push({mesh,source,beam});
   }
   const front=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false}));scene.add(front);
-  const greenBeam=beamMesh(0x35ff00,.585);greenBeam.material.opacity=.025;scene.add(greenBeam);
+  const greenBeam=beamMesh(0xffffff,.585);greenBeam.material.opacity=.025;scene.add(greenBeam);
   const pocketMaterial=wallMaterial.clone();
   pocketMaterial.depthWrite=false;
   pocketMaterial.uniforms={...roomUniforms,pocket:{value:1}};
@@ -119,7 +123,7 @@ export function createRoomIntro(renderer) {
   const frontLight=new THREE.PointLight(0xffcf18,0,30,1);scene.add(frontLight);
   return {
     preload(section){return section===5?ensureSeated().preload(renderer):renderer.compileAsync(scene,camera);},
-    begin(sourceCamera){previousCamera=sourceCamera.clone();portraitBounds=undefined;seatingStarted=false;},
+    begin(sourceCamera){transitionTexture?.dispose();transitionTexture=undefined;previousCamera=sourceCamera.clone();portraitBounds=undefined;seatingStarted=false;},
     reset(figure){seatedRoom?.reset(figure);seatingStarted=false;},
     showSeated(elapsed,figure,sourceCamera,aspect,route=0,release=0){
       if(!seatingStarted){ensureSeated().begin(figure,sourceCamera);seatingStarted=true;}
@@ -128,9 +132,17 @@ export function createRoomIntro(renderer) {
     duration:65000,
     render(elapsed,sculpture,aspect,pointer={x:0,y:0}) {
       const t=elapsed/1000;
-      if(t>=9.5) {
-        if(!seatingStarted){ensureSeated().begin(sculpture,camera);seatingStarted=true;}
-        seatedRoom.render(Math.max(0,t-9.5),sculpture,renderer,aspect);
+      if(t>=11.5) {
+        if(!seatingStarted){
+          const size=renderer.getDrawingBufferSize(new THREE.Vector2());
+          transitionTexture=new THREE.FramebufferTexture(size.x,size.y);
+          renderer.copyFramebufferToTexture(transitionTexture);
+          dissolveMaterial.map=transitionTexture;dissolveMaterial.needsUpdate=true;
+          ensureSeated().begin(sculpture,camera);seatingStarted=true;
+        }
+        seatedRoom.render(Math.max(0,t-11.5),sculpture,renderer,aspect);
+        const opacity=1-smooth((t-11.5)/1.8);
+        if(opacity>0){dissolveMaterial.opacity=opacity;renderer.autoClear=false;renderer.render(dissolveScene,dissolveCamera);renderer.autoClear=true;}
         return;
       }
       const whiteOpacity=1-smooth((t-12.5)/2.5);

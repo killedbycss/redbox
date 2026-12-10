@@ -18,6 +18,7 @@ export function createStory() {
   let unfolding = 0;
   let finale = 0;
   return {
+    complete(now){phase="complete";unfolding=orbit=target=finale=1;previous=now;},
     reset(now) {
       phase = 'waiting';
       unfolding = finale = orbit = target = 0;

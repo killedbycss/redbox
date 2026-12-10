@@ -1,5 +1,5 @@
-import {createRoomIntro} from './room-intro.js?v=20261210-room-3';
-import { createStory, smooth } from './story.js';
+import {createRoomIntro} from './room-intro.js?v=20261210-worlds-1';
+import { createStory, smooth } from './story.js?v=room-5';
 import { createGestures } from './gestures.js';
 import { createHeadMotion } from './head-motion.js';
 import { createFacets } from './facets.js';
@@ -324,7 +324,7 @@ function draw(time) {
 
 function scrub(delta) {
   if(SEATED_ONLY && ready){
-    if(performance.now()-introStart<34000)return;
+    if(performance.now()-introStart<50000)return;
     // Once the camera move starts, its clock also drives the release of the box.
     if(deliveryAnimation)return;
     const requested=screenRouteTarget+delta/SCROLL_DISTANCE;
@@ -384,7 +384,7 @@ function sway(now) {
     }
     motionTime=now;
     motion.setCameraEnabled(true);
-    if(now-introStart>=17500){SEATED_ONLY=true;selectedSection=4;introStart=now-(now-introStart-17500);frame=requestAnimationFrame(tick);return;}
+    if(now-introStart>=19500){SEATED_ONLY=true;selectedSection=4;introStart=now-(now-introStart-19500);frame=requestAnimationFrame(tick);return;}
     roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight,motion.current);
     replay.disabled=false;
     frame=requestAnimationFrame(sway);
@@ -535,12 +535,16 @@ function selectSection(section){
  roomIntro.reset(sculpture);SEATED_ONLY=false;screenRoute=screenRouteTarget=0;screenRouteTime=0;deliveryAnimation=undefined;introStart=undefined;
  selectedSection=section;queueWarmup(section);root.classList.add('finished');
  if(section===1){play();return;}
- if(section===2||section===3){
+ if(section===3){
+   lastTime=flightEnd;draw(flightEnd);motion.finish();roomIntro.begin(camera);introStart=performance.now();
+   story.complete(performance.now());storyState=story.step(performance.now(),reduced.matches);
+   motionTime=performance.now();frame=requestAnimationFrame(sway);
+ }else if(section===2){
    lastTime=flightEnd;draw(flightEnd);motion.finish();story.reset(performance.now());
    if(section===3)story.scroll(1,performance.now());
    motionTime=performance.now();frame=requestAnimationFrame(sway);
  }else{
-   SEATED_ONLY=true;introStart=performance.now()-(section===5?36000:0);
+   SEATED_ONLY=true;introStart=performance.now()-(section===5?52000:0);
    if(section===5)screenRoute=screenRouteTarget=.34;
    frame=requestAnimationFrame(tick);
  }

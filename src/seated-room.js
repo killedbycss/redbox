@@ -1,10 +1,13 @@
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {createMemoryWorlds} from './memory-worlds.js';
 import {createRoomProps} from './room-props.js';
 import {smooth} from './story.js';
 
 export function createSeatedRoom(){
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);
+  const roomBackground=scene.background;
+  const memoryWorlds=createMemoryWorlds();
   scene.add(new THREE.HemisphereLight(0xffffff,0x55524e,1.3));
   const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-5,9,8);scene.add(key);
   const material=new THREE.MeshStandardMaterial({color:0x92918e,roughness:.88});
@@ -43,8 +46,8 @@ export function createSeatedRoom(){
   }
   // Keep the earlier wall available, but isolate the chair and floor for this shot.
   architecture.children.forEach((mesh,index)=>{mesh.visible=index===0;});
-  const upholstery=new THREE.MeshStandardMaterial({color:0x777773,roughness:.95});
-  const trim=new THREE.MeshStandardMaterial({color:0x555650,roughness:.7});
+  const upholstery=new THREE.MeshStandardMaterial({color:0xb0b0ad,roughness:.95});
+  const trim=new THREE.MeshStandardMaterial({color:0x9b9b97,roughness:.7});
   function curved(points,radius,mat=trim){
     const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
     const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,36,radius,10,false),mat);chair.add(mesh);return mesh;
@@ -64,7 +67,11 @@ export function createSeatedRoom(){
   for(let i=0;i<shellPoints.count;i++)shellPoints.setZ(i,shellPoints.getZ(i)+Math.max(0,shellPoints.getY(i)-2)*.07);
   shell.computeVertexNormals();
   const back=new THREE.Mesh(shell,trim);back.position.set(0,-.48,1.5);back.scale.y=.92;chair.add(back);
-  const inset=new THREE.Mesh(shell,upholstery);inset.scale.set(.88,.80,.5);inset.position.set(0,0,2.1);chair.add(inset);
+  const inset=new THREE.Mesh(shell,upholstery);inset.scale.set(.88,.80,.5);inset.position.set(0,0,1.32);chair.add(inset);
+  // Continuous rolled trim follows the carved silhouette.
+  const contour=outline.getPoints(100).map(p=>[p.x,p.y*.92-.48,1.86+Math.max(0,p.y-2)*.07]);
+  curved(contour,.055,material);
+  for(const sign of [-1,1])curved([[sign*1.44,1.6,1.7],[sign*1.7,2.3,1.8],[sign*1.57,3.5,1.95],[sign*1.7,4.7,2.05],[sign*1.4,5.2,2.1]],.065,material);
   for(const sign of [-1,1]){
     box(.65,1.35,2.55,sign*1.38,2.4,.35,upholstery,chair,.28);
     curved([[sign*1.4,2.95,-1],[sign*1.55,3.14,-.65],[sign*1.5,3.18,.3],[sign*1.4,3.6,1.4]],.34,upholstery);
@@ -108,7 +115,7 @@ export function createSeatedRoom(){
     originalNodes.forEach(node=>{if(node.isSkinnedMesh){const mesh=remap.get(node);mesh.skeleton=new THREE.Skeleton(node.skeleton.bones.map(bone=>remap.get(bone)),node.skeleton.boneInverses.map(matrix=>matrix.clone()));mesh.bindMatrix.copy(node.bindMatrix);mesh.bindMatrixInverse.copy(node.bindMatrixInverse);}});
     return clone;
   }
-  function handsToBox(map,boxPosition,amount){
+  function handsToBox(map,boxPosition,amount,halfWidth=.62){
     const left=map.get('upperarm01L')?.node,right=map.get('upperarm01R')?.node;
     if(!left||!right)return;
     const across=left.getWorldPosition(new THREE.Vector3()).sub(right.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
@@ -116,7 +123,7 @@ export function createSeatedRoom(){
       const arm=map.get('upperarm01'+side)?.node,elbow=map.get('lowerarm01'+side)?.node,wrist=map.get('wrist'+side)?.node;
       if(!arm||!elbow||!wrist)continue;
       const shoulder=arm.getWorldPosition(new THREE.Vector3());
-      const end=boxPosition.clone().addScaledVector(across,sign*.62).add(new THREE.Vector3(0,-.1,0));
+      const end=boxPosition.clone().addScaledVector(across,sign*halfWidth).add(new THREE.Vector3(0,-.1,0));
       const a=shoulder.distanceTo(elbow.getWorldPosition(new THREE.Vector3())),b=elbow.getWorldPosition(new THREE.Vector3()).distanceTo(wrist.getWorldPosition(new THREE.Vector3()));
       const delta=end.clone().sub(shoulder),distance=THREE.MathUtils.clamp(delta.length(),.01,a+b-.01),axis=delta.normalize();
       const run=(a*a-b*b+distance*distance)/(2*distance);
@@ -131,9 +138,6 @@ export function createSeatedRoom(){
   props.root.traverse(node=>{if(node.material&&!roomMaterials.includes(node.material))roomMaterials.push(node.material);});
   const thought=new THREE.Group();scene.add(thought);
   for(let i=0;i<4;i++){const face=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));face.rotation.y=i*Math.PI/2;face.position.set(Math.sin(i*Math.PI/2)*.585,0,Math.cos(i*Math.PI/2)*.585);thought.add(face);}
-  const wordCanvas=document.createElement('canvas');wordCanvas.width=1024;wordCanvas.height=256;
-  const wordTexture=new THREE.CanvasTexture(wordCanvas);
-  const word=new THREE.Sprite(new THREE.SpriteMaterial({map:wordTexture,transparent:true,depthTest:false}));word.scale.set(8,2,1);scene.add(word);let currentWord='';
   const orbitCamera=new THREE.PerspectiveCamera();
   const v=new THREE.Vector3();
   function aim(node,child,direction){
@@ -158,6 +162,7 @@ export function createSeatedRoom(){
       bodyOffset.copy(figureBounds.getCenter(new THREE.Vector3())).sub(figure.position);
       architecture.position.y=chair.position.y=props.root.position.y=floorY;
       chair.position.z=2.4;
+      props.root.position.z=2.4;props.root.rotation.y=Math.atan2(-12,20);
       contact.position.set(0,floorY+.09,2.4);
       feetRest.clear();
       for(const side of ['L','R']){
@@ -170,6 +175,7 @@ export function createSeatedRoom(){
     },
     reset(figure){if(!initial)return;figure.position.copy(initial.position);figure.quaternion.copy(initial.quaternion);figure.scale.copy(initial.scale);for(const {node,q} of bones.values())node.quaternion.copy(q);initial=undefined;},
     render(seconds,figure,renderer,aspect,rawRoute=0,releaseProgress){
+      scene.background=roomBackground;
       const route=Math.min(rawRoute,1);
       const delivery=THREE.MathUtils.clamp((rawRoute-1)/.6,0,1);
       const turn=smooth(seconds/2.5);
@@ -217,15 +223,30 @@ export function createSeatedRoom(){
       orbitCamera.far=Math.max(baselineCamera.far,3000);
       const mobile=1-smooth((aspect-.75)/.65);
       const fit=Math.max(1,THREE.MathUtils.lerp(.85,1.15,mobile)/aspect);
-      const end=new THREE.Vector3(-21.5*fit,floorY+4.55+(fit-1)*1.3,8*fit);
+      const end=new THREE.Vector3(-12*fit,floorY+4.55+(fit-1)*1.3,20*fit);
       const target=new THREE.Vector3(-2.3,floorY+3.1,0);
+      // Portrait reference: level horizon, full furniture span and quiet upper half.
+      const portrait=1-smooth((aspect-.68)/.17);
+      const roomRight=new THREE.Vector3(20,0,12).normalize();
+      const roomNormal=new THREE.Vector3(-12,0,20).normalize();
+      const portraitTarget=new THREE.Vector3(0,floorY+2.1,2.4).addScaledVector(roomRight,-3.6);
+      const portraitDistance=15.5/(2*Math.tan(THREE.MathUtils.degToRad(32.6/2))*aspect);
+      target.lerp(portraitTarget,portrait);
+      end.lerp(portraitTarget.clone().addScaledVector(roomNormal,portraitDistance),portrait);
+      props.speakers.children[0].position.x=THREE.MathUtils.lerp(-8,-10,portrait);
+      props.books.position.x=THREE.MathUtils.lerp(-5.6,-7.3,portrait);
+      props.table.position.x=THREE.MathUtils.lerp(-2.2,-2.4,portrait);
+      props.rug.position.x=THREE.MathUtils.lerp(-1,-3.6,portrait);
+      props.rug.scale.x=THREE.MathUtils.lerp(11,12.8,portrait);
       const endCamera=baselineCamera.clone();endCamera.position.copy(end);endCamera.fov=32.6;endCamera.aspect=aspect;endCamera.lookAt(target);
       const travel=smooth(seconds/7.5);
       orbitCamera.position.lerp(end,travel);orbitCamera.quaternion.slerp(endCamera.quaternion,travel);
       orbitCamera.fov=THREE.MathUtils.lerp(baselineCamera.fov,32.6,travel);orbitCamera.aspect=aspect;orbitCamera.updateProjectionMatrix();
       // Compose the final shot without disturbing the seated character or chair.
-      orbitCamera.projectionMatrix.elements[8]-=THREE.MathUtils.lerp(.27,.23,mobile)*travel;
-      orbitCamera.projectionMatrix.elements[9]+=THREE.MathUtils.lerp(.375,.335,mobile)*travel;
+      orbitCamera.projectionMatrix.elements[8]-=THREE.MathUtils.lerp(THREE.MathUtils.lerp(.27,.23,mobile),0,portrait)*travel;
+      orbitCamera.projectionMatrix.elements[9]+=THREE.MathUtils.lerp(THREE.MathUtils.lerp(.375,.335,mobile),.28,portrait)*travel;
+      // Lift the complete portal composition, including the road's vanishing point.
+      orbitCamera.projectionMatrix.elements[9]-=.20*smooth((seconds-58)/2.4)*travel;
       orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       const platform=architecture.children[0];
       platform.rotation.y=0;
@@ -249,16 +270,13 @@ export function createSeatedRoom(){
       const head=bones.get('head')?.node;
       thought.position.copy(head?head.getWorldPosition(new THREE.Vector3()):figure.position.clone().add(new THREE.Vector3(0,3,0)));
       thought.quaternion.copy(figure.quaternion);
-      thought.children.forEach((face,i)=>{const starts=[0,0,4,8];const t=(decor-starts[i])/2;face.material.opacity=t>0&&t<1?Math.sin(t*Math.PI)*.24:0;});
-      const clap=Math.sin(smooth((decor-12)/1.2)*Math.PI);
-      if(decor>=12&&decor<14)handsToBox(bones,figure.position.clone().add(new THREE.Vector3(0,1,-1.4)),clap);
-      const swipeIndex=Math.floor((decor-18)/4);
-      const label=['уроборос','ластик','прошлое','экран'][swipeIndex]??'';
-      word.visible=!!label && decor<34;
-      if(label!==currentWord){const c=wordCanvas.getContext('2d');c.clearRect(0,0,1024,256);c.fillStyle='#fff';c.font='48px sans-serif';c.textAlign='center';c.fillText(label,512,150);wordTexture.needsUpdate=true;currentWord=label;}
-      word.position.copy(new THREE.Vector3(-3,floorY+4,-3));
-      if(swipeIndex>=0&&swipeIndex<4){const pulse=Math.sin(Math.PI*smooth(((decor-18)%4)/1.2));const arm=bones.get('upperarm01R')?.node;if(arm)arm.rotateZ(-.32*pulse);const finger=bones.get('finger2-1R')?.node;if(finger)finger.rotateZ(.45*pulse);}
-      const screenTime=decor-34;
+      thought.children.forEach((face,i)=>{const starts=[0,0,4,8];const t=(decor-starts[i])/2;face.material.opacity=t>0&&t<1?Math.sin(t*Math.PI)*.65:0;});
+      const clap=smooth((decor-12)/.5)*(1-smooth((decor-13)/.7));
+      if(decor>=12&&decor<14)handsToBox(bones,figure.position.clone().add(new THREE.Vector3(0,1.4,-1.1)),clap,.035);
+      const swipeIndex=Math.floor((decor-18)/8);
+      const memoryIndex=swipeIndex>=0&&swipeIndex<3?swipeIndex:-1;
+      if(swipeIndex>=0&&swipeIndex<4){const pulse=Math.sin(Math.PI*smooth(((decor-18)%8)/1.2));const arm=bones.get('upperarm01R')?.node;if(arm)arm.rotateZ(-.85*pulse);const finger=bones.get('finger2-1R')?.node;if(finger)finger.rotateZ(.9*pulse);}
+      const screenTime=decor-50;
       const deploy=smooth(screenTime/2.4);
       screen.visible=seconds>=8;
       const distance=orbitCamera.position.distanceTo(target)+3;
@@ -348,7 +366,7 @@ export function createSeatedRoom(){
       }
       figure.visible=true;
       const whiteout=smooth((route-.34)/.32);
-      scene.background.set(0x000000).lerp(new THREE.Color(0xffffff),whiteout);
+      scene.background.setRGB(.012,.012,.011).lerp(new THREE.Color(0xffffff),whiteout);
       chair.visible=architecture.visible=contact.visible=props.root.visible=whiteout<1;
       screen.visible=screenTime>=0 && whiteout<1;
       for(const mat of roomMaterials){mat.transparent=whiteout>0 || mat===contact.material;mat.opacity=1-whiteout;mat.depthWrite=whiteout===0 && mat!==contact.material;}
@@ -406,6 +424,10 @@ export function createSeatedRoom(){
         orbitCamera.position.lerp(close.position,join);orbitCamera.quaternion.slerp(close.quaternion,join);
         orbitCamera.fov=THREE.MathUtils.lerp(42,36,smooth(delivery/.90));orbitCamera.updateProjectionMatrix();
         orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
+      }
+      if(memoryIndex>=0){
+        scene.background=memoryWorlds.render(renderer,memoryIndex,smooth(((decor-18)%8)/1.5));
+        architecture.visible=props.root.visible=contact.visible=false;
       }
       const parent=figure.parent;scene.add(figure);renderer.setRenderTarget(null);renderer.render(scene,orbitCamera);
       // Keep the actor visible on the road when the portal becomes the background.
