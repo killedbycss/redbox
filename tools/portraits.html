@@ -1,0 +1,22 @@
+<script type="module">
+import * as T from '../vendor/three.module.js';
+import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setSize(480,512);
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-1.92,1.92,2.048,-2.048,.1,30);
+scene.add(new T.HemisphereLight(0xffffff,0x888888,.89));
+for(const [x,y,z,p] of [[-4,5,6,3.65],[2,3,-4,3],[4,0,3,.45]]){
+ const l=new T.DirectionalLight(0xffffff,p);l.position.set(x,y,z);scene.add(l);
+}
+window.renderBust=async(name,angle)=>{
+ const {scene:bust}=await new GLTFLoader().loadAsync('../assets/gallery/'+name+'.glb');
+ scene.add(bust);
+ camera.position.set(11*Math.sin(angle),8.54,.56+11*Math.cos(angle));
+ camera.lookAt(0,7.8,.56);
+ renderer.render(scene,camera);
+ scene.remove(bust);
+ bust.traverse(n=>{if(n.isMesh){n.geometry.dispose();n.material.dispose()}});
+ return renderer.domElement.toDataURL();
+};
+window.checkReady=true;
+</script>

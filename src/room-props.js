@@ -17,5 +17,31 @@ export function createRoomProps(){
    const path=new T.CatmullRomCurve3([[1.01,.04],[.95,.49],[1.08,1.55],[1,1.87]].map(([f,y])=>new T.Vector3(x*f,y,z*f)));
    table.add(new T.Mesh(new T.TubeGeometry(path,20,.067,10),grey));
  }mesh(cylinder,grey,table,-.28,2.02,0,.54,.06,.54);for(let i=0;i<13;i++)mesh(ball,grey,table,-.28+Math.sin(i*2.4)*.34,2.13+(i%3)*.07,Math.cos(i*2.4)*.3,.12,.10,.12);mesh(cylinder,dark,table,.65,2.31,.1,.22,.68,.22);mesh(cylinder,grey,table,.65,2.66,.1,.24,.05,.24);const straw=box(table,.7,2.9,.1,.025,.5,.025);straw.rotation.z=-.15;
+ box(books,0,3.85,.3,3.21,.102,1.08);
+ box(books,0,3.72,.55,2.96,.135,.33);
+ for(const sign of [-1,1]){
+   box(books,sign*1.365,.11,.27,.158,.22,.8);
+   const tilted=box(books,sign*.41,1.8,.44,.1,.76,.53);
+   tilted.rotation.z=sign*.24;
+ }
+ for(const p of speakers.children){
+   box(p,0,.19,0,1.4,.094,1.2,dark);
+   for(const [y,r] of [[4.9,.24],[4.15,.36],[3.1,.59],[1.9,.59]]){
+     const rim=new T.Mesh(new T.TorusGeometry(r,.018,10,56),grey);
+     rim.position.set(0,y,.651);p.add(rim);
+     for(let j=0;j<6;j++)mesh(ball,dark,p,r*Math.sin(j*Math.PI/3),y+r*Math.cos(j*Math.PI/3),.675,.015,.015,.011);
+   }
+ }
+ function lip(x,y,r,t,m){
+   const edge=new T.Mesh(new T.TorusGeometry(r,t,12,64),m);edge.rotation.x=Math.PI/2;
+   edge.position.set(x,y,0);table.add(edge);
+ }
+ lip(0,1.91,1.142,.044,grey);
+ mesh(cylinder,grey,table,0,1.775,0,1.042,.16,1.042);
+ lip(0,1.69,1.033,.027,dark);
+ lip(-.28,2.058,.568,.028,grey);
+ for(let i=0;i<3;i++)lip(.65,2.59+i*.052,.225,.018,grey);
+ const handle=new T.Mesh(new T.TorusGeometry(.136,.03,10,40),grey);
+ handle.position.set(.425,2.34,.10);handle.scale.y=1.4;table.add(handle);
  return {root,speakers,books,table,rug};
 }

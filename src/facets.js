@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import { createAcrylic } from './materials.js';
+import { createAcrylic } from './materials.js?v=18';
 import { smooth } from './story.js';
 
 export function createFacets(center,width,height,acrylic,figureTexture) {
@@ -14,8 +14,8 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
   const radial = new THREE.Vector3();
   const destination = new THREE.Vector3();
   const projected = new THREE.Vector3();
-  const corner = new THREE.Vector3();
-  const cameraPoint = new THREE.Vector3();
+  // One screen-space registration for the whole ring. The pane only clips the view.
+  const portraitFrame=new THREE.Vector4();
 
   function pane(color) {
     const material = createAcrylic(acrylic.uniforms.backdrop.value,{
@@ -43,6 +43,19 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
     // Each stack contributes its collapsed leading sheet and one extracted sheet.
     ring.push({mesh:sheets[7],slot:2*i});
     ring.push({mesh:sheets[6],slot:2*i+1});
+  }
+  const portraits=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
+  const loader=new THREE.TextureLoader();
+  for(const {mesh,slot} of ring){
+    const name=portraits[slot];
+    if(!name)continue;
+    const material=mesh.material;
+    material.defines.PORTRAIT=1;
+    const texture=loader.load(new URL('../assets/gallery/'+name+'.webp?v=3',import.meta.url).href);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    material.uniforms.portrait={value:texture};
+    material.uniforms.portraitFrame={value:portraitFrame};
+    mesh.name=name;
   }
   const lid = pane(0xb51b23);
   lid.geometry = new THREE.PlaneGeometry(width,width);
@@ -72,13 +85,20 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
     const {unfolding:u,orbit,finale}=state;
     group.visible=u>0 && state.phase!=='complete';
     if(!group.visible) return;
+    projected.copy(group.position).applyMatrix4(camera.matrixWorldInverse);
+    const halfScale=.5/Math.max(.01,-projected.z);
+    const sx=camera.projectionMatrix.elements[0]*halfScale;
+    const sy=camera.projectionMatrix.elements[5]*halfScale;
+    projected.applyMatrix4(camera.projectionMatrix);
+    portraitFrame.set(.5+.5*projected.x,.5+.5*projected.y,1/(1.83*sx),1/(1.952*sy));
     lid.position.y=height/2+smooth(u/.24)*8;
     lid.visible=u<.3;
     const launch=smooth(u/.22);
     const expansion=smooth((u-.20)/.25);
     const collapse=smooth((u-.58)/.24);
     const extracted=smooth((u-.44)/.29);
-    const rotation=(faceAngle-Math.PI/2)*orbitPosition(orbit);
+    // Start centred on slot one and traverse seven intervals to the black lens.
+    const rotation=(faceAngle-Math.PI/4)*smooth((u-.76)/.24)+7*Math.PI/4*orbitPosition(orbit);
     stacks.forEach((sheets,i)=>{
       const axisAngle=i*Math.PI/2;
       radial.set(Math.sin(axisAngle),0,Math.cos(axisAngle));
@@ -101,7 +121,7 @@ export function createFacets(center,width,height,acrylic,figureTexture) {
           if(selected) {
             mesh.position.lerp(destination,extracted);
             mesh.rotation.y=THREE.MathUtils.lerp(axisAngle,angle,extracted);
-          } else if(u===1) {
+          } else if(u>.76) {
             mesh.position.copy(destination);
             mesh.rotation.y=angle;
           }

@@ -1,18 +1,23 @@
-import {createMemoryGround} from './memory-ground.js';
-import {createForest} from './forest.js';
+import {holdGift} from './hand-poses.js';
+import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
+import {createForest} from './forest.js?v=18';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=15';
-import {createRoomProps} from './room-props.js?v=14';
+import {createMemoryWorlds} from './memory-worlds.js?v=18';
+import {createRoomProps} from './room-props.js?v=15';
 import {smooth} from './story.js';
 
-export function createSeatedRoom(){
+export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
+  const arrivalScene=new THREE.Scene(),rig=portraitLights();
+  arrivalScene.add(rig);
+  const sources=rig.children.filter(n=>n.isLight).map(n=>[n,n.intensity]);
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);
   const roomBackground=scene.background;
   const memoryWorlds=createMemoryWorlds();
-  const support=createMemoryGround();scene.add(support.mesh);
   scene.add(new THREE.HemisphereLight(0xffffff,0x777777,1.55));
   const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-7,10,1);scene.add(key);
+  const fill=scene.children.find(n=>n.isHemisphereLight).clone(),arrivalKey=key.clone();
+  arrivalScene.add(fill,arrivalKey);
   const material=new THREE.MeshStandardMaterial({color:0x92918e,roughness:.88});
   const dark=new THREE.MeshStandardMaterial({color:0x353533,roughness:1});
   const chair=new THREE.Group();scene.add(chair);
@@ -28,7 +33,8 @@ export function createSeatedRoom(){
   const platform=new THREE.Mesh(new THREE.PlaneGeometry(260,260),new THREE.MeshBasicMaterial({color:0xffffff}));
   platform.rotation.x=-Math.PI/2;platform.position.y=.01;architecture.add(platform);
   platform.material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
+    shader.uniforms.floorHorizon={value:roomBackground};
+    shader.fragmentShader='uniform vec3 floorHorizon;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
       vec2 p=(floorUV-.5)*260.;
       float plank=p.x/.72;
       float joint=p.y/5.8+fract(floor(plank)*.618);
@@ -40,7 +46,7 @@ export function createSeatedRoom(){
       diffuseColor.rgb=mix(vec3(.035),vec3(level),smoothstep(-24.,-4.,p.y));
     `).replace('#include <common>','#include <common>\nvarying vec2 floorUV;');
     shader.fragmentShader=shader.fragmentShader.replace('#include <tonemapping_fragment>',`#include <tonemapping_fragment>
-      gl_FragColor.rgb=mix(vec3(.012,.012,.011),gl_FragColor.rgb,smoothstep(-24.,-8.,p.y));`);
+      gl_FragColor.rgb=mix(floorHorizon,gl_FragColor.rgb,smoothstep(-24.,-8.,p.y));`);
     shader.vertexShader='varying vec2 floorUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloorUV=vec2(uv.x,1.-uv.y);');
   };
   const upholstery=new THREE.MeshStandardMaterial({color:0xb0b0ad,roughness:.95});
@@ -49,31 +55,52 @@ export function createSeatedRoom(){
     const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
     const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,36,radius,10,false),mat);chair.add(mesh);return mesh;
   }
-  box(2.9,.42,2.8,0,2,.25,upholstery,chair,.2);
-  box(3.1,.18,2.9,0,1.72,.3,trim,chair,.08);
-  box(2.94,1.14,2.7,0,1.18,.34,upholstery,chair,.16);
+  box(2.74,.53,2.97,0,1.98,.18,upholstery,chair,.255);
+  box(3.33,1.62,3.08,0,1.53,.32,upholstery,chair,.29);
+  box(3.32,.18,3.09,0,.79,.32,trim,chair,.088);
+  const profile=[[-1.46,.8],[-1.65,2.57],[-1.75,2.98],[-1.58,3.25],[-1.61,3.79],
+    [-1.78,4.04],[-1.73,4.78],[-1.36,5.07],[-.95,4.95],[-.55,5.08],
+    [-.26,5.39],[0,5.55]];
+  const points=profile.concat(profile.slice(0,-1).reverse().map(([x,y])=>[-x,y]));
   const outline=new THREE.Shape();
-  outline.moveTo(-1.45,1.9);
-  outline.bezierCurveTo(-1.7,3.2,-1.6,4.4,-1.75,5.65);
-  outline.bezierCurveTo(-1.9,6.25,-1.35,6.5,-1.05,6.17);
-  outline.bezierCurveTo(-.65,5.95,-.45,6.65,0,6.55);
-  outline.bezierCurveTo(.45,6.65,.65,5.95,1.05,6.17);
-  outline.bezierCurveTo(1.35,6.5,1.9,6.25,1.75,5.65);
-  outline.bezierCurveTo(1.6,4.4,1.7,3.2,1.45,1.9);outline.closePath();
-  const shell=new THREE.ExtrudeGeometry(outline,{depth:.24,bevelEnabled:true,bevelSize:.10,bevelThickness:.09,bevelSegments:4,curveSegments:24});
-  const shellPoints=shell.attributes.position;
-  for(let i=0;i<shellPoints.count;i++)shellPoints.setZ(i,shellPoints.getZ(i)+Math.max(0,shellPoints.getY(i)-2)*.07);
-  shell.computeVertexNormals();
-  const back=new THREE.Mesh(shell,trim);back.position.set(0,-.48,1.5);back.scale.y=.92;chair.add(back);
-  const inset=new THREE.Mesh(shell,upholstery);inset.scale.set(.88,.80,.5);inset.position.set(0,0,1.32);chair.add(inset);
-  // Continuous rolled trim follows the carved silhouette.
-  const contour=outline.getPoints(100).map(p=>[p.x,p.y*.92-.48,1.86+Math.max(0,p.y-2)*.07]);
-  curved(contour,.055,material);
-  for(const sign of [-1,1])curved([[sign*1.44,1.6,1.7],[sign*1.7,2.3,1.8],[sign*1.57,3.5,1.95],[sign*1.7,4.7,2.05],[sign*1.4,5.2,2.1]],.065,material);
+  outline.moveTo(...points[0]);
+  outline.splineThru(points.slice(1).map(p=>new THREE.Vector2(...p)));outline.closePath();
+  function panel(width,height,z,depth,mat){
+    const g=new THREE.ExtrudeGeometry(outline,{depth,bevelSize:.065,bevelThickness:.045,bevelSegments:4,curveSegments:15});
+    const a=g.attributes.position;
+    for(let i=0;i<a.count;i++){
+      const x=a.getX(i)*width,y=.8+(a.getY(i)-.8)*height;
+      a.setXYZ(i,x,y,z+a.getZ(i)+.065*y-.083*x*x);
+    }
+    g.deleteAttribute('normal');g.deleteAttribute('uv');
+    const welded=mergeVertices(g);
+    welded.computeVertexNormals();
+    const {position,normal}=welded.attributes;
+    for(let i=0;i<position.count;i++){
+      if(Math.abs(normal.getZ(i))<.64)continue;
+      const n=new THREE.Vector3(.166*position.getX(i),-.065,1).normalize().multiplyScalar(Math.sign(normal.getZ(i)));
+      normal.setXYZ(i,n.x,n.y,n.z);
+    }
+    chair.add(new THREE.Mesh(welded,mat));
+  }
+  panel(1,1,1.36,.39,trim);
+  panel(.905,.90,1.82,.16,upholstery);
+  const seam=outline.getSpacedPoints(180).map(p=>{
+    const x=p.x*.91,y=.8+(p.y-.8)*.905;
+    return [x,y,2.028+.065*y-.083*x*x];
+  });
+  curved(seam,.029,dark);
+  const studs=new THREE.InstancedMesh(new THREE.SphereGeometry(.024,8,6),trim,seam.length);
+  seam.forEach(([x,y,z],i)=>studs.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,y,z+.022)));
+  chair.add(studs);
   for(const sign of [-1,1]){
-    box(.65,1.14,2.55,sign*1.38,2.28,.35,upholstery,chair,.28);
-    curved([[sign*1.4,2.72,-1],[sign*1.55,2.92,-.65],[sign*1.5,3.00,.3],[sign*1.4,3.6,1.4]],.26,upholstery);
-    for(const z of [-.75,1.35])curved([[sign*1.22,1.8,z],[sign*1.37,1.3,z+.12],[sign*1.13,.65,z+.17],[sign*1.42,.12,z+.32]],.12);
+    curved([[0,5.39,2.17],[sign*.24,5.24,2.13],[sign*.43,5.04,2.09],[sign*.54,5.14,2.09],[sign*.42,5.19,2.09]],.047,material);
+    box(.69,.88,2.96,sign*1.39,2.52,.23,upholstery,chair,.335);
+    curved([[sign*1.55,.94,-1.2],[sign*1.66,.94,-.95],[sign*1.66,.94,1.43],[sign*1.48,.94,1.82],[0,.94,1.94]],.028,material);
+    for(const z of [-.75,1.35]){
+      curved([[sign*1.31,.87,z],[sign*1.43,.63,z+.09],[sign*1.34,.31,z+.19],[sign*1.42,.112,z+.32]],.102,trim);
+      box(.22,.14,.26,sign*1.42,.11,z+.32,trim,chair,.065);
+    }
   }
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;
   const context=shadowCanvas.getContext('2d');const gradient=context.createRadialGradient(64,64,5,64,64,64);gradient.addColorStop(0,'rgba(0,0,0,.82)');gradient.addColorStop(1,'rgba(0,0,0,0)');context.fillStyle=gradient;context.fillRect(0,0,128,128);
@@ -117,6 +144,10 @@ export function createSeatedRoom(){
   let visitor,visitorBones;
   const gift=new THREE.Mesh(new RoundedBoxGeometry(1.17,1.17,1.17,4,.025),new THREE.MeshStandardMaterial({color:0xb51b23,roughness:.36}));
   gift.visible=false;actorScene.add(gift);
+  const mask=new THREE.Mesh(new RoundedBoxGeometry(1.42,1.45,1.42,3,.018),
+    new THREE.MeshStandardMaterial({color:0xffffff,roughness:.78,transparent:false,opacity:1}));
+  actorScene.add(mask);mask.visible=false;
+  const maskOffset=new THREE.Vector3();
   function duplicateFigure(figure){
     const clone=figure.clone(true),originalNodes=[],clonedNodes=[];
     figure.traverse(node=>originalNodes.push(node));clone.traverse(node=>clonedNodes.push(node));
@@ -172,7 +203,14 @@ export function createSeatedRoom(){
       const oldElbow=elbow.quaternion.clone();aim(elbow,wrist,end.sub(elbow.getWorldPosition(new THREE.Vector3())));const bent=elbow.quaternion.clone();elbow.quaternion.copy(oldElbow).slerp(bent,amount);elbow.updateWorldMatrix(false,true);
     }
   }
-  const reveals=[[props.speakers,2],[props.table,6],[props.books,10]].map(([group,start])=>{
+  // Face zero is local +Z, in front of the eyes, even after the seated turn.
+  const cues=[
+    {group:props.speakers,faces:[1,3],at:0},
+    {group:props.table,faces:[2],at:4},
+    {group:props.books,faces:[0],at:8}
+  ];
+  const reveals=cues.map(({group,at})=>{
+    const start=at+2;
     const materials=new Map();
     group.traverse(mesh=>{
       if(!mesh.material)return;
@@ -181,8 +219,14 @@ export function createSeatedRoom(){
     });
     return {group,start,materials};
   });
-  const roomMaterials=[material,dark,upholstery,trim,architecture.children[0].material,contact.material];
-  props.root.traverse(node=>{if(node.material&&!roomMaterials.includes(node.material))roomMaterials.push(node.material);});
+  // Fade the complete room as one opaque image, leaving the walker in front.
+  const veil=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    transparent:true,depthTest:false,depthWrite:false,uniforms:{alpha:{value:0}},
+    vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:'uniform float alpha;void main(){gl_FragColor=vec4(1.,1.,1.,alpha);}'
+  }));
+  veil.frustumCulled=false;veil.renderOrder=2;scene.add(veil);
+  const eyes=[];
   const thought=new THREE.Group();scene.add(thought);
   for(let i=0;i<4;i++){const face=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,depthWrite:false,side:THREE.DoubleSide}));face.rotation.y=i*Math.PI/2;face.position.set(Math.sin(i*Math.PI/2)*.585,0,Math.cos(i*Math.PI/2)*.585);thought.add(face);}
   const orbitCamera=new THREE.PerspectiveCamera();
@@ -199,10 +243,16 @@ export function createSeatedRoom(){
     begin(figure,camera){
       memoryWorlds.prepare(camera.aspect);
       baselineCamera=camera.clone();
+      if(!eyes.length){
+        figure.traverse(node=>{if(/^Eye[ _]aperture/.test(node.name))eyes.push([node,node.parent]);});
+        const head=figure.getObjectByName('head');
+        if(head)for(const [eye] of eyes)head.attach(eye);
+      }
       if(visitor)actorScene.remove(visitor);
       visitor=duplicateFigure(figure);visitor.visible=false;actorScene.add(visitor);
       visitorBones=new Map();visitor.traverse(node=>{if(node.isBone)visitorBones.set(node.name.replaceAll('.',''),{node,q:node.quaternion.clone()});});
-      gift.visible=false;
+      mask.visible=gift.visible=false;
+      maskOffset.set(-.15,2.706,-.028).sub(figure.position).applyQuaternion(figure.quaternion.clone().invert());
       initial={position:figure.position.clone(),quaternion:figure.quaternion.clone(),scale:figure.scale.clone()};
       bones=new Map();figure.traverse(node=>{if(node.isBone)bones.set(node.name.replaceAll('.',''),{node,q:node.quaternion.clone()});});
       figure.updateMatrixWorld(true);
@@ -222,31 +272,60 @@ export function createSeatedRoom(){
       if(knee&&foot)seatHip=knee.getWorldPosition(new THREE.Vector3()).distanceTo(foot.getWorldPosition(new THREE.Vector3()))+(feetRest.get('L')?.height??.12);
       chair.scale.y=(seatHip-.12)/2.21;
     },
-    reset(figure){if(!initial)return;figure.position.copy(initial.position);figure.quaternion.copy(initial.quaternion);figure.scale.copy(initial.scale);for(const {node,q} of bones.values())node.quaternion.copy(q);initial=undefined;},
+    reset(figure){if(!initial)return;figure.position.copy(initial.position);figure.quaternion.copy(initial.quaternion);figure.scale.copy(initial.scale);for(const {node,q} of bones.values())node.quaternion.copy(q);
+      for(const [eye,parent] of eyes)parent.attach(eye);
+      eyes.length=0;initial=undefined;},
     render(seconds,figure,renderer,aspect,rawRoute=0,releaseProgress,preview){
       scene.background=roomBackground;
       const route=Math.min(rawRoute,1);
       const delivery=THREE.MathUtils.clamp((rawRoute-1)/.6,0,1);
       const turn=smooth(seconds/2.5);
       const approach=smooth((seconds-2.2)/2.2);
-      const sit=smooth((seconds-4.4)/3.1)*(1-smooth((route-.08)/.12));
+      const seated=smooth((seconds-4.4)/3.1);
+      const lift=smooth((route-.092)/.108);
+      const sit=seated*(1-lift);
+      const lean=.78*smooth((seconds-3.95)/1.54)*(1-smooth((seconds-5.58)/1.92))
+        +smooth((route-.048)/.076)*(1-smooth((route-.126)/.074));
+      const forwardShift=1.96*(approach*(1-smooth((seconds-4.4)/2.9))+smooth((route-.078)/.117));
       if(!preview){
         for(const {node,q} of bones.values())node.quaternion.copy(q);
         figure.scale.copy(initial.scale);
         figure.position.copy(initial.position);
-        figure.position.z+=2.4*approach;
+        figure.position.z+=2.4*approach-forwardShift;
         figure.quaternion.copy(initial.quaternion).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI*turn));
         figure.updateMatrixWorld(true);
+        if(lean){
+          const spine=bones.get('spine05').node;
+          const neck=bones.get('neck01').node;
+          const axis=neck.getWorldPosition(v).sub(spine.getWorldPosition(new THREE.Vector3()));
+          aim(spine,neck,axis.applyAxisAngle(new THREE.Vector3(1,0,0),-.52*lean));
+        }
         const hip=bones.get('upperleg01L')?.node;
         if(hip){const hipY=hip.getWorldPosition(v).y;figure.position.y-=(hipY-(floorY+seatHip))*sit;}
         figure.updateMatrixWorld(true);
         for(const side of ['L','R']){
           const upper=bones.get('upperleg01'+side)?.node, lower=bones.get('lowerleg01'+side)?.node, foot=bones.get('foot'+side)?.node;
           if(upper&&lower&&foot){
-            const step=Math.sin(approach*Math.PI*4)*(1-sit)*.12;
+            const step=Math.sin(approach*Math.PI*2)*(1-sit)*.065;
             const thigh=new THREE.Vector3(0,-(1-sit),-sit+(side==='L'?step:-step));
-            aim(upper,lower,thigh);
-            aim(lower,foot,new THREE.Vector3(0,-1,0));
+            if(sit>0){
+              // Solve the knee in the sagittal plane around a fixed ankle.
+              const h=upper.getWorldPosition(new THREE.Vector3());
+              const k=lower.getWorldPosition(new THREE.Vector3());
+              const a=h.distanceTo(k),b=k.distanceTo(foot.getWorldPosition(v));
+              const down=h.y-floorY-feetRest.get(side).height;
+              const reach=a-forwardShift;
+              const d=Math.min(a+b,Math.hypot(down,reach));
+              const along=(a*a-b*b+d*d)/(2*d);
+              const bend=Math.sqrt(Math.max(0,a*a-along*along));
+              const line=new THREE.Vector3(0,-down,-reach).normalize();
+              const leg=line.clone().multiplyScalar(along).addScaledVector(new THREE.Vector3(0,-line.z,line.y),bend);
+              aim(upper,lower,leg);
+              aim(lower,foot,line.multiplyScalar(d).sub(leg));
+            }else{
+              aim(upper,lower,thigh);
+              aim(lower,foot,new THREE.Vector3(0,-1,0));
+            }
             const rest=feetRest.get(side);
             if(rest){
               const turnQ=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI*turn);
@@ -259,15 +338,15 @@ export function createSeatedRoom(){
         for(const [side,sign] of [['L',1],['R',-1]]) {
           const arm=bones.get('upperarm01'+side)?.node, elbow=bones.get('lowerarm01'+side)?.node, wrist=bones.get('wrist'+side)?.node;
           if(arm&&elbow&&wrist&&sit>0){
-            const upperDirection=new THREE.Vector3(sign*.22,-1,-.12).normalize();
+            const upperDirection=new THREE.Vector3(sign*.19,-1,-.12).normalize();
             const down=elbow.getWorldPosition(new THREE.Vector3()).sub(arm.getWorldPosition(new THREE.Vector3())).normalize();
             aim(arm,elbow,down.lerp(upperDirection,sit));
             const forearm=wrist.getWorldPosition(new THREE.Vector3()).sub(elbow.getWorldPosition(new THREE.Vector3())).normalize();
-            aim(elbow,wrist,forearm.lerp(new THREE.Vector3(0,-.32,-1).normalize(),sit));
+            aim(elbow,wrist,forearm.lerp(new THREE.Vector3(0,-.47,-1).normalize(),sit));
             const finger=bones.get('finger3-1'+side)?.node;
             if(finger){
               const axis=finger.getWorldPosition(new THREE.Vector3()).sub(wrist.getWorldPosition(new THREE.Vector3())).normalize();
-              aim(wrist,finger,axis.lerp(new THREE.Vector3(0,-.18,-1),sit));
+              aim(wrist,finger,axis.lerp(new THREE.Vector3(0,-.55,-1),sit));
             }
           }
         }
@@ -278,39 +357,45 @@ export function createSeatedRoom(){
       const mobile=1-smooth((aspect-.75)/.65);
 
       const portrait=1-smooth((aspect-.68)/.17);
-      const yaw=-.87;
+      const yaw=-.80;
       props.root.rotation.y=yaw;
       const roomNormal=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
       const roomRight=new THREE.Vector3(roomNormal.z,0,-roomNormal.x);
-      const span=Math.max(19.8,14.6*aspect);
+      const span=Math.max(19.8,12.85*aspect);
       const distanceToSeat=span/(2*Math.tan(THREE.MathUtils.degToRad(32.6/2))*aspect);
       const target=chair.position.clone().addScaledVector(roomRight,-.23*span);
-      target.y+=THREE.MathUtils.lerp(3.25,2.45,portrait);
+      target.y+=THREE.MathUtils.lerp(3.88,2.45,portrait);
       const end=target.clone().addScaledVector(roomNormal,distanceToSeat);
       end.y+=2.05+portrait*1.65;
       props.speakers.children[0].position.x=-.671*span;
       props.speakers.children[1].position.x=.19*span;
       props.books.position.x=-.508*span;
-      props.books.scale.setScalar(1.13+.10*portrait);
-      props.speakers.scale.set(1,1.1+.10*portrait,1);
-      props.speakers.position.z=-5*portrait;
-      props.books.position.z=-3-5*portrait;
-      props.speakers.children[0].position.x-=.7*portrait;
-      props.speakers.children[1].position.x+=.68*portrait;
-      props.books.position.x-=.36*portrait;
+      props.books.scale.setScalar(1.28-.05*portrait);
+      props.speakers.scale.set(1,1.26-.06*portrait,1);
+      props.speakers.position.z=-5;
+      props.books.position.z=-5-3*portrait;
+      props.speakers.children[0].position.x-=1.43-.73*portrait;
+      props.speakers.children[1].position.x+=1.82-1.14*portrait;
+      props.books.position.x-=.74-.38*portrait;
       props.table.scale.setScalar(1.17);
-      props.table.position.z=3.15;
-      props.table.position.x=-.132*span;
+      props.table.position.z=THREE.MathUtils.lerp(2.55,3.15,portrait);
+      props.table.position.x=-.124*span;
       props.rug.position.x=-.23*span;
       props.rug.scale.x=.73*span;props.rug.scale.z=THREE.MathUtils.lerp(6.8,15.4,portrait);
       const endCamera=baselineCamera.clone();endCamera.position.copy(end);endCamera.fov=32.6;endCamera.aspect=aspect;endCamera.lookAt(target);
-      const travel=preview?1:smooth(seconds/7.5);
-      orbitCamera.position.lerp(end,travel);orbitCamera.quaternion.slerp(endCamera.quaternion,travel);
-      orbitCamera.fov=THREE.MathUtils.lerp(baselineCamera.fov,32.6,travel);orbitCamera.aspect=aspect;orbitCamera.updateProjectionMatrix();
-      // Compose the final shot without disturbing the seated character or chair.
-
-      orbitCamera.projectionMatrix.elements[9]+=THREE.MathUtils.lerp(.20,.248,portrait)*travel;
-      // Preserve the room framing through all memories and screen deployment.
+      const travel=preview?1:smooth(seconds/3.75);
+      const actorCamera=orbitCamera.clone();
+      actorCamera.position.lerp(end,travel);
+      const aimPoint=baselineCamera.getWorldDirection(new THREE.Vector3())
+        .multiplyScalar(baselineCamera.position.length()).add(baselineCamera.position);
+      actorCamera.lookAt(aimPoint.lerp(target,travel));
+      actorCamera.fov=THREE.MathUtils.lerp(baselineCamera.fov,32.6,travel);
+      actorCamera.aspect=aspect;actorCamera.updateProjectionMatrix();
+      actorCamera.projectionMatrix.elements[9]=THREE.MathUtils.lerp(.20,.248,portrait)*travel;
+      actorCamera.projectionMatrixInverse.copy(actorCamera.projectionMatrix).invert();
+      orbitCamera.position.copy(end);orbitCamera.quaternion.copy(endCamera.quaternion);
+      orbitCamera.fov=32.6;orbitCamera.aspect=aspect;orbitCamera.updateProjectionMatrix();
+      orbitCamera.projectionMatrix.elements[9]=THREE.MathUtils.lerp(.20,.248,portrait);
       orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       architecture.rotation.y=yaw;
       architecture.position.copy(chair.position).addScaledVector(roomRight,-.23*span);
@@ -319,7 +404,10 @@ export function createSeatedRoom(){
       const head=bones.get('head')?.node;
       thought.position.copy(head?head.getWorldPosition(new THREE.Vector3()):figure.position.clone().add(new THREE.Vector3(0,3,0)));
       thought.quaternion.copy(figure.quaternion);
-      thought.children.forEach((face,i)=>{const starts=[0,0,4,8];const t=(decor-starts[i])/2;face.material.opacity=t>0&&t<1?Math.sin(t*Math.PI)*.65:0;});
+      for(const {faces,at} of cues){
+        const t=(decor-at)/2;
+        for(const i of faces)thought.children[i].material.opacity=t>0&&t<1?Math.sin(t*Math.PI)*.65:0;
+      }
       const clap=smooth((decor-11.4)/.95)*(1-smooth((decor-12.95)/1.15));
       const shoulders=['L','R'].map(side=>bones.get('upperarm01'+side)?.node);
       const chest=shoulders.every(Boolean)
@@ -394,7 +482,7 @@ export function createSeatedRoom(){
       const frontDepth=1/THREE.MathUtils.lerp(1/farDepth,1/landingDepth,extension);
       const near=landing.clone().addScaledVector(direction,frontDepth-landingDepth);
       const middle=roadInterior.clone().lerp(near,.90);
-      const width=Math.min(2.45,screenWidth*.235);
+      const width=Math.min(2.45,screenWidth*.235)*smooth(route/.105);
       const rows=[[roadInterior,0],[roadInterior,0],[middle,width],[middle,-width],[near,width],[near,-width]];
       rows.forEach(([center,offset],i)=>{
         const point=center.clone().addScaledVector(right,offset);
@@ -402,7 +490,7 @@ export function createSeatedRoom(){
       });
       roadGeometry.attributes.position.needsUpdate=true;roadGeometry.computeBoundingSphere();
       // Every waypoint is on the same floor plane, including the long inner road.
-      const stand=new THREE.Vector3(initial.position.x,initial.position.y,initial.position.z+2.4);
+      const stand=new THREE.Vector3(initial.position.x,initial.position.y,initial.position.z+2.4-1.96);
       const rootHeight=initial.position.y-floorY-.08;
       const atFloor=point=>point.clone().add(new THREE.Vector3(0,rootHeight,0));
       let walked=0;
@@ -440,33 +528,47 @@ export function createSeatedRoom(){
         figure.position.y+=(roadY-sole)*smooth((route-.20)/.03);
       }
       if(!preview)figure.visible=true;
-      const whiteout=smooth((route-.34)/.32);
-      const woods=smooth((route-.51)/.17);
+      const whiteout=smooth((route-.335)/.225);
+      const woods=smooth((route-.60)/.24);
       forest.update(start,direction,woods);
       scene.fog.near=THREE.MathUtils.lerp(300,13,woods);
       scene.fog.far=THREE.MathUtils.lerp(450,48,woods);
-      actorKey.intensity=3+woods*(.5+1.25*Math.sin(walked*1.1));
-      roadMaterial.opacity=1-smooth((route-.56)/.15);
+      actorKey.intensity=3+woods*(.32+.22*Math.sin(walked*.45));
+      roadMaterial.opacity=1-smooth((route-.535)/.15);
       road.visible=extension>0&&roadMaterial.opacity>0;
-      scene.background.setRGB(.012,.012,.011).lerp(new THREE.Color(0xffffff),whiteout);
-      contact.scale.set(1+.26*immersion,1+.12*immersion,1);
+      if(preview)roomBackground.setRGB(.027,.027,.026);
+      else roomBackground.setRGB(.012,.012,.011).lerp(new THREE.Color(0xffffff),whiteout===1?1:0);
+      contact.scale.set(1+.52*immersion,1+.42*immersion,1);
       chair.visible=architecture.visible=contact.visible=props.root.visible=whiteout<1;
       screen.visible=screenTime>=0 && whiteout<1;
-      for(const mat of roomMaterials){mat.transparent=whiteout>0 || mat===contact.material;mat.opacity=1-whiteout;mat.depthWrite=whiteout===0 && mat!==contact.material;}
+      veil.visible=whiteout>0&&whiteout<1;
+      veil.material.uniforms.alpha.value=whiteout;
+      for(const mat of [platform.material,props.rug.material]){
+        mat.opacity=1;mat.transparent=false;mat.depthWrite=true;
+      }
       for(const {group,start,materials} of reveals){
-        const alpha=smooth((decor-start)/.85)*(1-smooth((decor-12.62)/.85))*(1-whiteout);
+        const speaker=group===props.speakers;
+        const enter=smooth((decor-start)/(speaker?1.85:.95));
+        const leave=smooth((decor-12.62)/(speaker?1.75:1.05));
+        const alpha=enter*(1-leave)*(1-whiteout);
+        if(speaker){
+          group.position.z=-5-1.4*(1-enter+leave);
+          group.scale.y*=.94+.06*alpha;
+        }
         group.visible=alpha>0;
         for(const mat of materials.values()){
-          mat.opacity=alpha;mat.transparent=alpha<1||!!mat.userData.shadow;mat.depthWrite=!mat.userData.shadow;
+          mat.opacity=alpha;mat.transparent=true;mat.depthWrite=!mat.userData.shadow;
         }
       }
       props.rug.visible=decor>0&&!preview;
-      props.rug.material.opacity=smooth(decor/1.25)*(1-whiteout);
+      props.rug.material.opacity=smooth(decor/1.25);
       props.rug.material.transparent=props.rug.material.opacity<1;
       footShade.visible=route>.20;
+      footShade.renderOrder=4;
+      footShade.material.opacity=.58*smooth((route-.20)/.04);
       footShade.position.copy(figure.position).setY(roadY+.02);
       visitorShade.visible=delivery>0;
-      whiteSurface.opacity=1-whiteout;
+      whiteSurface.opacity=1;
       screen.scale.setScalar(1+whiteout*1.4);
       screen.position.lerp(new THREE.Vector3(0,0,-distance).applyQuaternion(orbitCamera.quaternion).add(orbitCamera.position),whiteout);
       sheet.renderOrder=0;whiteSurface.depthTest=true;
@@ -475,7 +577,7 @@ export function createSeatedRoom(){
         const centre=figure.position.clone().add(bodyOffset);
         const orbit=smooth((route-.62)/.38);
         const azimuth=Math.atan2(-direction.x,-direction.z)-orbit*1.43;
-        const radius=20*Math.max(1,.69/aspect);
+        const radius=20*THREE.MathUtils.clamp(.69/aspect,1,1.95);
         const elevated=orbitCamera.clone();
         elevated.position.copy(centre).add(new THREE.Vector3(radius*Math.sin(azimuth),radius*(.21-.15*orbit),radius*Math.cos(azimuth)));
         elevated.lookAt(centre);elevated.fov=42;
@@ -484,7 +586,7 @@ export function createSeatedRoom(){
         orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       }
       visitor.visible=delivery>0;
-      gift.visible=delivery>0;
+      mask.visible=gift.visible=delivery>0;
       if(delivery>0){
         for(const {node,q} of visitorBones.values())node.quaternion.copy(q);
         const approach=smooth(delivery/.40);
@@ -493,22 +595,27 @@ export function createSeatedRoom(){
         visitor.quaternion.setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(-direction.x,-direction.z));
         visitorShade.position.copy(visitor.position).setY(roadY+.02);
         visitor.updateMatrixWorld(true);
-        const exchange=figure.position.clone().addScaledVector(direction,1.8).add(new THREE.Vector3(0,.65,0));
-        const carried=visitor.position.clone().addScaledVector(direction,-1.2).add(new THREE.Vector3(0,.65,0));
-        gift.position.copy(carried).lerp(exchange,smooth((delivery-.34)/.18));
+        const forward=direction.clone().negate();
+        const stride=20.2*approach;
+        const walking=1-smooth((delivery-.32)/.08);
+        const bob=.064*Math.sin(stride*Math.PI/1.06)*walking;
+        visitor.position.y+=bob;
+        stepPose(visitor,visitorBones,stride,walking,false);
+        mask.quaternion.copy(visitor.quaternion);
+        mask.position.copy(maskOffset).applyQuaternion(mask.quaternion).add(visitor.position);
+        const offer=smooth((delivery-.335)/.185);
+        const release=releaseProgress??THREE.MathUtils.clamp((delivery-.524)/.428,0,1);
+        const exchange=figure.position.clone().addScaledVector(direction,1.88).add(new THREE.Vector3(0,.69,0));
+        gift.position.copy(visitor.position).addScaledVector(forward,1.29);
+        gift.position.y+=.27+.035*walking*Math.sin(stride*1.48);
+        gift.position.lerp(exchange,offer);
         gift.quaternion.copy(figure.quaternion);
-        figure.updateMatrixWorld(true);
-        // Release uses elapsed seconds, avoiding two nested easing curves that
-        // squeeze most of the arm movement into a short part of the camera move.
-        const release=releaseProgress ?? THREE.MathUtils.clamp((delivery-.55)/.45,0,1);
-        handsToBox(visitorBones,gift.position,1-smooth(release));
-        // The recipient never reaches for or holds the box.
-        stepPose(visitor,visitorBones,20.2*approach,1-smooth((delivery-.34)/.06),false);
+        holdGift(visitorBones,gift.position,forward,release);
         // Keep both profiles in frame until the box is held between them.
         const tilt=smooth((delivery-.49)/.47)*Math.PI*.499;
-        const radius=THREE.MathUtils.lerp(20*Math.max(1,.69/aspect),6.5,smooth((delivery-.39)/.56));
+        const radius=THREE.MathUtils.lerp(20*THREE.MathUtils.clamp(.69/aspect,1,1.95),6.5,smooth((delivery-.39)/.56));
         const close=orbitCamera.clone();
-        const sideView=right.clone();
+        const sideView=right.clone().negate();
         close.position.copy(exchange).addScaledVector(sideView,radius*Math.cos(tilt));
         close.position.y+=radius*Math.sin(tilt)+1.1*Math.cos(tilt);
         close.lookAt(exchange);
@@ -518,7 +625,12 @@ export function createSeatedRoom(){
         orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       }
       const blend=memoryIndex<=0?1:smooth((memoryTime-memoryIndex*8)/1.35);
-      support.update(chair,yaw,aspect,memoryIndex,blend,immersion);
+      // Anchor the feet to one scan line across all three memories.
+      if(immersion>0){
+        const foot=chair.position.clone().project(orbitCamera);
+        orbitCamera.projectionMatrix.elements[9]+=(foot.y+.754)*immersion;
+        orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
+      }
       if(memoryIndex>=0){
         scene.background=memoryWorlds.render(renderer,memoryIndex,blend,immersion,memoryTime);
         for(const mat of [platform.material,props.rug.material]){
@@ -527,12 +639,20 @@ export function createSeatedRoom(){
         architecture.visible=props.root.visible=immersion<1;
       }
       const parent=figure.parent;
-      if(!preview&&route===0)scene.add(figure);
+      if(!preview&&route<=.33&&travel===1)scene.add(figure);
       renderer.setRenderTarget(preview??null);
       renderer.render(scene,orbitCamera);
       if(preview){renderer.setRenderTarget(null);return;}
+      if(travel<1){
+        for(const [light,power] of sources)light.intensity=power*(1-travel);
+        fill.intensity=1.55*travel;arrivalKey.intensity=key.intensity*travel;
+        arrivalScene.add(figure);
+        renderer.autoClear=false;renderer.clearDepth();
+        renderer.shadowMap.needsUpdate=true;
+        renderer.render(arrivalScene,actorCamera);renderer.autoClear=true;
+      }
       // Keep the actor visible on the road when the portal becomes the background.
-      if(route>0){actorScene.add(figure);renderer.autoClear=false;renderer.clearDepth();renderer.render(actorScene,orbitCamera);renderer.autoClear=true;}
+      if(route>.33){actorScene.add(figure);renderer.autoClear=false;renderer.clearDepth();renderer.render(actorScene,orbitCamera);renderer.autoClear=true;}
       parent?.add(figure);
     }
   };

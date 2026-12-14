@@ -1,3 +1,4 @@
+import {debris,hinge,ease} from './memory-motion.js';
 import * as T from '../vendor/three.module.js';
 
 export function orbit(m){
@@ -32,16 +33,22 @@ export function orbit(m){
     }
     a.setXYZ(i*(rings+1)+rings,a.getX(i*(rings+1)),a.getY(i*(rings+1)),a.getZ(i*(rings+1)));
   }
-  mesh.computeVertexNormals();add(mesh);batch('Stone coils');
+  mesh.computeVertexNormals();add(mesh);const coils=batch('Stone coils');
+  const vertices=coils.geometry.attributes.position;
+  const rest=vertices.array.slice();
   function jaw(outline,z,t,b){solid(outline.map(([x,y])=>[X(x),Y(y)]),z,t,b);}
   jaw([[868,434],[941,443],[1000,425],[1088,426],[1101,447],[1030,485],[958,513],[886,513]],2.34,139,8);
+  const skull=batch("Crown");
   jaw([[908,480],[985,484],[1077,575],[1067,586],[965,546],[915,532]],2.35,109,6);
+  const mandible=batch("Mandible");
   jaw([[960,493],[1059,462],[1040,524],[1071,571]],2.42,30,4);
   for(let i=0;i<17;i++){
     const x=1018+i*5,y=478-i*2.15;
     rod(P(x,y,2.335),P(x-2,y+12,2.34),2.6,.15);
-    if(i<11)rod(P(1026+i*4,542+i*3.6,2.34),P(1028+i*4,533+i*3.6,2.34),2,.15);
   }
+  const gums=batch("Upper fangs");
+  for(let i=0;i<11;i++)rod(P(1026+i*4,542+i*3.6,2.34),P(1028+i*4,533+i*3.6,2.34),2,.15);
+  const fangs=batch("Lower fangs");
   for(let i=0;i<5;i++){
     rod(P(956+i*17,510+i*5,2.35),P(881+i*26,554+i*3,2.41),10,.2);
     rod(P(974+i*12,451,2.36),P(913+i*15,423,2.4),10,.2);
@@ -49,9 +56,21 @@ export function orbit(m){
   batch('Jaws and teeth');
   const planet=portrait?[449,519,2.29]:[1150,505,2.29];
   ball(...planet,55);
-  const ring=new T.RingGeometry(84,131,160,4);
+  batch("Planet");
+  const ring=new T.RingGeometry(90,121,160,4);
   place(ring.rotateX(1.405).rotateZ(.285).scale(2.29,2.29,2.29),point(...planet));
-  for(const [x,y,r] of [[1297,445,12],[1235,514,7],[393,672,8]])ball(...P(x,y,2.42),r);
+  const belt=batch("Planet rings");
+  belt.material=new T.MeshBasicMaterial({color:0x93928f,side:T.DoubleSide});
+  const outer=new T.Mesh(new T.RingGeometry(126,131,160,1)
+    .rotateX(1.405).rotateZ(.285).scale(2.29,2.29,2.29),belt.material);
+  outer.position.copy(point(...planet));belt.add(outer);
+  const moons=[[1297,445,12],[1235,514,7]].map(([x,y,r])=>{
+    ball(...P(x,y,2.42),r);
+    const moon=batch('Orbiting moon');
+    moon.material=new T.MeshStandardMaterial({color:0xbdbbb7});
+    return moon;
+  });
+  ball(...P(393,672,2.42),8);
   for(const [x,y,tx,ty] of [[799,381,449,289],[1503,514,1781,547],[1380,282,1258,393]]){
     rod(P(x,y,2.19),P(tx,ty,2.12),1.6);
     rod(P(tx,ty,2.12),P(tx+.15*(x-tx),ty+.15*(y-ty),2.13),6,4);
@@ -81,4 +100,62 @@ export function orbit(m){
   ball(x-7,y-84,d,24,7,23,-.8);
   for(const s of [-1,1])box(x+62*s,y-9,d,18,19,18);
   batch('Listening station');
+
+  const hub=point(...planet),axis=new T.Vector3(0,0,1).applyEuler(new T.Euler(1.405,0,.285,'ZXY'));
+  // The rings turn about their own inclined normal. Fragments mark the rotation.
+  const xAxis=new T.Vector3(1,0,0);
+  const grains=debris(m,115,0xe5ded2,()=>{
+    const phase=random()*Math.PI*2,r=86+random()*44,size=.88+random()**3*4.45;
+    return (o,t)=>{
+      const a=phase+t*.96;
+      o.position.set(Math.cos(a)*r,Math.sin(a)*r,0).multiplyScalar(2.29)
+        .applyAxisAngle(xAxis,incline).applyAxisAngle(zAxis,precession).add(hub);
+      o.scale.setScalar(size*2.29);
+    };
+  });
+  let incline=1.405,precession=.285;
+  const dust=debris(m,300,0xb6b3ad,()=>{
+    const phase=random(),speed=.49+random()*.4,r=1.35+random()**4*9,drift=random()*88-44;
+    const u=.114+random()*.26;
+    const start=spine.getPointAt(u),d=-start.z/m.f;
+    return (o,t)=>{
+      const age=(phase+speed*t)%1;
+      o.position.copy(start);
+      const birth=t-age/speed;
+      o.position.x+=d*age*drift+39*Math.cos(u*17-birth*1.4);
+      o.position.y+=92*Math.sin(u*17-birth*1.4)*Math.sin(Math.PI*u);
+      o.position.y-=d*(61+313*age*age);
+      o.position.z+=d*24;
+      o.rotation.set(phase*7,age*7,age*3);
+      o.scale.setScalar(d*r*(.48+.52*Math.cos(birth*2.7+u*23)**2)*(1-ease(age,.47,1)));
+    };
+  });
+  const zAxis=new T.Vector3(0,0,1),joint=point(...P(950,487,2.35));
+  const initialRing=new T.Quaternion().setFromEuler(new T.Euler(1.405,0,.285,'ZXY')).invert();
+  const axisRotation=new T.Euler();
+  const mouthPivot=point(...P(950,487,2.35));
+  m.animate=t=>{
+    for(let i=0;i<=segments;i++){
+      const u=i/segments,phase=17*u-1.4*t;
+      const wave=Math.sin(Math.PI*u)**.83;
+      const dy=wave*92*Math.sin(phase),dx=wave*49*Math.cos(phase);
+      for(let j=0;j<=rings;j++){
+        const n=i*(rings+1)+j;
+        vertices.setXYZ(n,rest[n*3]+dx,rest[n*3+1]+dy,rest[n*3+2]+wave*52*Math.cos(phase));
+      }
+    }
+    vertices.needsUpdate=true;
+    const open=ease(t,1.36,5.84)-.22*ease(t,6.51,8.72);
+    joint.copy(mouthPivot);
+    for(const jaw of [mandible,fangs])hinge(jaw,joint,zAxis,.44-.77*open);
+    for(const jaw of [skull,gums])hinge(jaw,joint,zAxis,-.102+.209*open);
+    // Axial spin plus slow precession keeps the ring edge visible.
+    incline=1.27+.145*Math.cos(.87*t);
+    precession=.285+.26*Math.sin(t*.77);
+    belt.quaternion.setFromEuler(axisRotation.set(incline,0,precession,'ZXY'))
+      .multiply(new T.Quaternion().setFromAxisAngle(zAxis,t*.96)).multiply(initialRing);
+    belt.position.copy(hub).applyQuaternion(belt.quaternion).negate().add(hub);
+    moons.forEach((moon,i)=>hinge(moon,hub,axis,t*(i?-.75:.45)));
+    grains(t);dust(t);
+  };
 }

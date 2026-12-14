@@ -1,12 +1,12 @@
-import {createRoomIntro} from './room-intro.js?v=20261213-memory-5';
+import {createRoomIntro} from './room-intro.js?v=20261214-room-9';
 import { createStory, smooth } from './story.js?v=room-5';
 import { createGestures } from './gestures.js';
-import { createHeadMotion } from './head-motion.js';
-import { createFacets } from './facets.js';
+import { createHeadMotion } from './head-motion.js?v=18';
+import { createFacets } from './facets.js?v=18';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import { createAcrylic, textureClay } from './materials.js';
+import { createAcrylic, textureClay } from './materials.js?v=18';
 import { createMotion } from './motion.js';
 const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 
@@ -44,7 +44,7 @@ const HAND_RELEASE_DELAY=7600;
 const HAND_RELEASE_DURATION=6200;
 const SCROLL_DISTANCE=18000;
 const SCROLL_LEAD=.10;
-const roomIntro = createRoomIntro(renderer);
+
 let introStart;
 
 const scene = new THREE.Scene();
@@ -70,6 +70,16 @@ keyLight.shadow.normalBias = .014;
 light(0xf1ecff, .41, [4, 2, 4]);
 light(0xffffff, 1.4, [2, 4, -4]);
 
+function portraitLights(){
+  const group=new THREE.Group();
+  for(const light of scene.children.filter(n=>n.isDirectionalLight||n.isHemisphereLight)){
+    const copy=light.clone();
+    group.add(copy);
+    if(copy.target)group.add(copy.target);
+  }
+  return group;
+}
+const roomIntro=createRoomIntro(renderer,portraitLights);
 const pivot = new THREE.Vector3(-.15, 2.706, -.028);
 const cubeSize = 1.17;
 const cubeHeight = 1.25;
@@ -213,11 +223,10 @@ function centerCubeSilhouette() {
 
 function sizeAndCamera(progress) {
   const descent = smooth((storyState.unfolding-.12)/.65);
-  const orbit = facets.orbitPosition(storyState.orbit);
   const cameraResponse = 1-smooth(storyState.unfolding/.12);
   const elevation = lerp(Math.PI / 2 - .0001, .1914*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
   const azimuth = THREE.MathUtils.lerp(.6252,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
-    + .025*motion.current.x*cameraResponse - orbit*2*Math.PI;
+    + .025*motion.current.x*cameraResponse;
   const startRadius = overheadDistance + cubeHeight / 2;
   const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   // Keep the original three-quarter portrait. On narrow screens allow room for both hands.
@@ -257,6 +266,7 @@ function render(glass) {
     renderer.shadowMap.needsUpdate = true;
     shadowPrepared = true;
   }
+  innerLight.intensity=.026*glass*(1-smooth(opening/.63));
   transmittedShadow.value = glass * (1 - ease(opening/.63));
   if (glass > 0) {
     // The acrylic samples the sculpture before the box and white squares are drawn.
@@ -316,7 +326,6 @@ function draw(time) {
   // Grow from the top surface to keep the red square on the same plane as its neighbours.
   cube.position.y = tileY - cubeHeight * redGrowth / 2;
   ruby.uniforms.glass.value = ease((flight - .12) / .66);
-  innerLight.intensity = .026 * ruby.uniforms.glass.value;
   if(sculpture && time>=flightStart) updateCharacter(Math.max(0,(time-flightStart)/1000));
   sizeAndCamera(inOut(flight));
   render(ruby.uniforms.glass.value);
@@ -380,7 +389,7 @@ function sway(now) {
   if(storyState.phase==='complete') {
     if(introStart===undefined) {
       markSection(3);
-      roomIntro.begin(camera,scene);
+      roomIntro.begin(camera);
       gestures.update(storyState);
       introStart=now;
     }
@@ -418,6 +427,13 @@ function tick(now) {
     if(ready){
       introStart ??= now;
       if(screenRoute>=.66 && selectedSection!==5)markSection(5);
+      // Loading a texture, compiling a shader or returning from a hidden
+      // tab must not advance past the action before it has been displayed.
+      if(screenRouteTime){
+        const missed=Math.max(0,now-screenRouteTime-100);
+        introStart+=missed;
+        if(deliveryAnimation)deliveryAnimation.start+=missed;
+      }
       const routeDelta=screenRouteTime?Math.min(now-screenRouteTime,50):16;
       screenRouteTime=now;
       if(!deliveryAnimation){
@@ -538,7 +554,7 @@ function markSection(section){
   for(const button of routeNav.children)
     button.setAttribute('aria-current',Number(button.dataset.section)===section?'step':'false');
 }
-function enterSection(section){
+function enterSection(section,offset=0){
   if(frame)cancelAnimationFrame(frame);
   frame=0;
   roomIntro.reset(sculpture);
@@ -574,7 +590,7 @@ function enterSection(section){
     sway(now);
   }else{
     SEATED_ONLY=true;
-    introStart=now-(section===5?53000:0);
+    introStart=now-(section===5?53000:offset);
     if(section===5)screenRoute=screenRouteTarget=.68;
     tick(now);
   }
@@ -642,6 +658,9 @@ new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   orbitCamera.updateMatrixWorld(true);
   facets.prepareOrbit(orbitCamera,faceAngle,0);
   ready = true;queueWarmup(selectedSection);
+  const shortcut=new URLSearchParams(location.search).get('memory');
+  const at={ouroboros:18250,eraser:26250,past:34250}[shortcut];
+  if(Number.isFinite(at)&&!pendingSection){enterSection(4,at);return;}
   if(pendingSection){selectSection(pendingSection);pendingSection=undefined;return;}
   if (reduced.matches || !frame) play();
 }, error => console.error('Unable to load the bust geometry', error));

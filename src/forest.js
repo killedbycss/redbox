@@ -6,6 +6,11 @@ export function createForest(){
   let seed=213;
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const bark=new T.MeshStandardMaterial({color:0xdedede,roughness:1,transparent:true});
+  bark.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      diffuseColor.a*=smoothstep(5.,14.,length(vViewPosition));
+      #include <opaque_fragment>`);
+  };
   const trunk=new T.CylinderGeometry(.74,1,1,18,16,true);
   const a=trunk.attributes.position;
   for(let i=0;i<a.count;i++){
@@ -14,42 +19,46 @@ export function createForest(){
   }
   trunk.computeVertexNormals();
   const trees=new T.InstancedMesh(trunk,bark,120);
-  const roots=new T.InstancedMesh(new T.ConeGeometry(1,1,10),bark,600);
+  const roots=new T.InstancedMesh(new T.ConeGeometry(1,1,10),bark,360);
   root.add(trees,roots);
+  // Protect the whole fan of sightlines, including the longest portrait
+  // camera radius. Each segment starts at the walker and ends at the camera.
+  const corridor=[];
+  for(let i=0;i<=100;i++){
+    const u=i/100,route=.62+.38*u;
+    const angle=1.43*u*u*u*(10+u*(-15+6*u));
+    const z=45*(1-((1-route)*2)**1.17);
+    corridor.push([z,Math.sin(angle),-Math.cos(angle)]);
+  }
+  function inShot(x,z){
+    if(x<0)return false;
+    if(z>=37&&z<=71&&x<44)return true;
+    return corridor.some(([start,s,c])=>{
+      const d=T.MathUtils.clamp(x*s+(z-start)*c,0,39);
+      return (x-s*d)**2+(z-start-c*d)**2<30;
+    });
+  }
   const m=new T.Object3D();
   for(let i=0;i<120;i++){
     const z=rand()*94-18,r=.28+rand()*.58;
     const x=(i%2?1:-1)*(6+rand()*39);
-    if(z>32&&z<58&&x<0&&Math.abs(x)<22){i--;continue;}
+    if(inShot(x,z)){i--;continue;}
     m.position.set(x,29.9,z);m.scale.set(r,60,r);m.rotation.set(0,i,0);
     m.updateMatrix();trees.setMatrixAt(i,m.matrix);
-    for(let j=0;j<5;j++){
-      const angle=j*1.257+rand()*.52;
-      const base=new T.Vector3(x,r*.54,z);
-      const delta=new T.Vector3(Math.sin(angle)*(2+rand()),-.82,Math.cos(angle)*2.5).multiplyScalar(r);
+    for(let j=0;j<3;j++){
+      const angle=j*2.094+rand()*.52;
+      const base=new T.Vector3(x,r*.32,z);
+      const delta=new T.Vector3(Math.sin(angle)*(1.25+rand()*.5),-.82,Math.cos(angle)*1.6).multiplyScalar(r);
       m.position.copy(base).addScaledVector(delta,.5);
       m.scale.set(r*.51,delta.length(),r*.52);
       m.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());
-      m.updateMatrix();roots.setMatrixAt(5*i+j,m.matrix);
+      m.updateMatrix();roots.setMatrixAt(3*i+j,m.matrix);
     }
   }
-  const floor=new T.Mesh(new T.PlaneGeometry(200,220),new T.ShaderMaterial({
-    transparent:true,uniforms:{fade:{value:0}},
-    vertexShader:`varying vec2 p;void main(){p=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 p;uniform float fade;
-    void main(){
-      float d=p.x*.51+p.y+.28*sin(p.x*1.7+p.y)+.19*sin(p.y*3.1-p.x);
-      float sun=smoothstep(-.6,.9,sin(d)+.58*sin(d*2.7+.3*p.x)+.33*cos(d*6.2));
-      float shade=mix(.59,.98,sun)*(.93+.07*sin(p.y*.54+p.x*.18));
-      gl_FragColor=vec4(vec3(mix(shade,1.,smoothstep(15.,56.,length(p)))),fade);
-      #include <colorspace_fragment>
-    }`
-  }));
-  floor.rotation.x=-Math.PI/2;floor.position.set(0,-.045,25);floor.renderOrder=-4;root.add(floor);
   root.visible=false;
   return {root,update(start,dir,fade){
     root.visible=fade>0;
     root.position.copy(start);root.rotation.y=Math.atan2(dir.x,dir.z);
-    bark.opacity=floor.material.uniforms.fade.value=fade;
+    bark.opacity=fade;
   }};
 }

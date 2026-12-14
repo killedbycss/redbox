@@ -104,6 +104,10 @@ export function createAcrylic(texture, lens = null) {
       uniform vec3 pigment;
       #ifdef FIGURE_WINDOW
         uniform sampler2D figureImage;
+        #ifdef PORTRAIT
+          uniform sampler2D portrait;
+          uniform vec4 portraitFrame;
+        #endif
         uniform vec3 figureTint;
         uniform vec3 paneColor;
         uniform float reveal, naturalColor;
@@ -156,8 +160,14 @@ export function createAcrylic(texture, lens = null) {
           + scatterLight + vec3(.83, .51, .45) * sheen;
         acrylic *= 1.0 + etching * .10 + high * .06;
         #ifdef FIGURE_WINDOW
-          // All four windows sample the same figure at the exact framebuffer pixel.
-          vec4 figure = texture2D(figureImage, uv);
+          #ifdef PORTRAIT
+            vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+vec2(.5,.604);
+            vec4 bust=texture2D(portrait,q);
+            bust.rgb*=bust.a;
+            vec4 figure=mix(texture2D(figureImage,uv),bust,smoothstep(.18,.34,q.y));
+          #else
+            vec4 figure = texture2D(figureImage, uv);
+          #endif
           float light = dot(figure.rgb, vec3(.299,.587,.114));
           vec3 lensColor = paneColor*.58*(1.0+.045*haze)*(1.0-figure.a)
                          + figureTint*light*1.65;

@@ -1,0 +1,32 @@
+<body style="margin:0"><script type=module>
+import * as T from '../vendor/three.module.js'
+import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js'
+import {createSeatedRoom} from '../src/seated-room.js'
+import {createRoomIntro} from '../src/room-intro.js'
+import {createGestures} from '../src/gestures.js'
+import {textureClay} from '../src/materials.js'
+const r=new T.WebGLRenderer({antialias:true});r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.toneMapping=T.ACESFilmicToneMapping
+document.body.append(r.domElement)
+const f=(await new GLTFLoader().loadAsync('../assets/bust.glb')).scene
+textureClay(f,{value:0},new T.Vector3())
+createGestures(f).update({unfolding:1,finale:1})
+new T.Group().add(f)
+const c=new T.PerspectiveCamera(20.3,1,.1,100);c.position.set(-2,2.7,12);c.lookAt(0,2.7,0)
+const s=createSeatedRoom();s.begin(f,c)
+window.info=()=>{let out={};f.traverse(n=>{if(n.isBone&&/^(head|spine|neck|upperleg|lowerleg|foot|root|pelvis|upperarm|wrist)/.test(n.name))out[n.name]=n.getWorldPosition(new T.Vector3()).toArray().map(v=>+v.toFixed(3))});return out}
+const room=createRoomIntro(r,()=>{const g=new T.Group();g.add(new T.HemisphereLight(0xffffff,0xaaaaaa,2));return g})
+window.shots=async(times,w=500,h=600,cols=3,intro=false,crop=[0,0,1,1],delay=300)=>{
+ const canvas=document.createElement('canvas'),cw=Math.round(w*crop[2]),ch=Math.round(h*crop[3]);canvas.width=cw*cols;canvas.height=ch*Math.ceil(times.length/cols)
+ const ctx=canvas.getContext('2d')
+ r.setSize(w,h);c.aspect=w/h;c.updateProjectionMatrix()
+ const radius=(13+Math.max(0,7/c.aspect-4))*Math.max(1,.78/c.aspect)
+ c.position.set(-.15+radius*Math.sin(-.227),2.7,radius*Math.cos(-.227));c.lookAt(-.15,2.7,0)
+ if(intro){s.reset(f);room.begin(c)}
+ if(delay)await new Promise(r=>setTimeout(r,delay))
+ times.forEach((time,i)=>{
+ if(intro)room.render(time*1000,f,w/h);else s.render(time>=2?time:61,f,r,w/h,time>=2?0:time)
+ ctx.drawImage(r.domElement,crop[0]*w,crop[1]*h,cw,ch,i%cols*cw,Math.floor(i/cols)*ch,cw,ch)
+ });return canvas.toDataURL('image/jpeg',.94)
+}
+window.checkReady=true
+</script></body>

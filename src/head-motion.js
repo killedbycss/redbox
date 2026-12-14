@@ -78,7 +78,7 @@ export function createHeadMotion(figure) {
   }
   function update(seconds, enabled, state = {orbit:0,finale:0}, gaze = {x:0,y:0}) {
     const fade = THREE.MathUtils.smoothstep(seconds,0,1.5);
-    const settling = state.phase==='complete' ? 1 : 1-THREE.MathUtils.smoothstep(state.orbit,.86,1);
+    const settling = 1-THREE.MathUtils.smoothstep(state.unfolding??0,.25,.75);
     const yaw = enabled ? settling*fade*THREE.MathUtils.clamp(.08*Math.sin(seconds*.39)+.025*Math.sin(seconds*.79)+gaze.x*.14,-.22,.22) : 0;
     const nod = enabled ? settling*fade*(.026*Math.sin(seconds*.51)+gaze.y*.055) : 0;
     const blink = enabled ? blinkAt(seconds) : 0;

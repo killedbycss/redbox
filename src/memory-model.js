@@ -29,8 +29,9 @@ export function model(index,portrait){
   let seed=365;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
   const material=new T.ShaderMaterial({
+    defines:index===1?{DESK:1}:{},
     side:T.DoubleSide,toneMapped:false,
-    uniforms:{photo:{value:atlas(index,portrait)},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},deskShift:{value:0}},
+    uniforms:{photo:{value:atlas(index,portrait)},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},power:{value:0}},
     vertexShader:`attribute vec3 uvq;
       varying vec3 coord,n;
       void main(){
@@ -39,7 +40,7 @@ export function model(index,portrait){
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`uniform sampler2D photo,depthMap;
-      uniform float clay,deskShift;
+      uniform float clay,power;
       uniform vec2 range;
       varying vec3 coord,n;
       void main(){
@@ -54,20 +55,35 @@ export function model(index,portrait){
         float nearest=range.x*range.y/(range.y-z*(range.y-range.x));
         // Newly exposed backs and recessed surfaces use unpainted clay.
         float hidden=smoothstep(.01,.05,coord.z/nearest-1.);
-        // Only the portrait desktop needs a clean area where the pencil was.
-        if(deskShift>0.){
-          vec2 xy=vec2(uv.x*756.,(1.-uv.y)*1344.);
-          vec2 axis=vec2(305.,164.);
-          float t=clamp(dot(xy-vec2(417.,895.),axis)/dot(axis,axis),0.,1.);
-          vec2 v=xy-vec2(417.,895.)-t*axis;
-          float width=28.+31.*smoothstep(0.,.65,t)-49.*smoothstep(.66,1.,t);
-          float replace=1.-smoothstep(width,width+25.,length(v));
-          vec3 table=texture2D(photo,vec2(.48+.08*uv.x,.10+.06*uv.y)).rgb;
-          surface=mix(surface,table,replace);
-          hidden*=1.-replace;
-          float shadow=1.-smoothstep(8.,74.,abs(v.y-deskShift-38.));
-          surface*=1.-.55*shadow*smoothstep(355.,488.,xy.x)*(1.-smoothstep(659.,770.,xy.x));
-        }
+        #ifdef DESK
+          // Continue the books and the table behind the two moving props.
+          vec2 q=vec2(uv.x,1.-uv.y);
+          bool narrow=textureSize(photo,0).x<1000;
+          float row=narrow?.681:.683;
+          float center=narrow?.327+.19*(q.y-.63):.382+.099*(q.y-.50);
+          vec2 halfSize=narrow?vec2(.126,.148):vec2(.086,.276);
+          float mid=narrow?.628:.497;
+          vec2 gap=abs(vec2(q.x-center,q.y-mid))-halfSize+vec2(.04,.045);
+          float rubber=1.-smoothstep(.041,.054,length(max(gap,0.)));
+          vec3 books=texture2D(photo,vec2(narrow?.394:.478,uv.y-.095*(q.x-center))).rgb;
+          vec3 table=texture2D(photo,vec2(.43+.05*uv.x,.053+.12*uv.y)).rgb;
+          vec3 behind=mix(books,table,smoothstep(row-.007,row+.011,q.y));
+          surface=mix(surface,behind,rubber);
+          hidden*=1.-rubber;
+          vec2 penStart=narrow?vec2(.556,.66):vec2(.59,.65);
+          vec2 penAxis=narrow?vec2(.381,.123):vec2(.34,.071);
+          float u=clamp(dot(q-penStart,penAxis)/dot(penAxis,penAxis),0.,1.);
+          vec2 v=q-penStart-penAxis*u;
+          float width=(narrow?.023:.037)+.021*sin(3.14159*u);
+          float mask=1.-smoothstep(width,width+.018,length(v*vec2(1.3,v.y>0.?.46:1.)));
+          surface=mix(surface,table,mask);
+          hidden*=1.-mask;
+          vec2 bulb=narrow?vec2(.503,.219):vec2(.592,.147);
+          vec2 delta=(q-bulb)*vec2(narrow?.5625:1.778,1.);
+          float glow=exp(-dot(delta,delta)*(narrow?160.:96.));
+          float beam=exp(-6.*pow(abs(delta.x+.25*delta.y),2.))*smoothstep(.0,.26,delta.y);
+          surface+=power*vec3(1.,.967,.887)*(.88*glow+.093*beam);
+        #endif
         vec3 color=mix(surface*(.93+.09*light),vec3(.34*light),max(hidden,clay));
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
@@ -146,20 +162,6 @@ export function model(index,portrait){
   sky.name='Sky';scene.add(sky);
   let bake;
   function fit(aspect,drift=0,seated=false){
-    if(portrait&&index===1){
-      const offset=seated?90:0;
-      const pencil=scene.getObjectByName('Hexagonal pencil');
-      // Shear in camera space keeps the whole pencil on the same scan lines
-      // relative to the tabletop when clearing room for the four feet.
-      pencil.matrixAutoUpdate=false;
-      pencil.matrix.makeShear(0,0,0,0,0,offset/f);
-      pencil.matrixWorldNeedsUpdate=true;
-      material.uniforms.deskShift.value=offset;
-      if(pencil.material===material){
-        pencil.material=material.clone();
-        pencil.material.uniforms={...material.uniforms,deskShift:{value:0}};
-      }
-    }
     // Crop along one axis only, preserving the ground below the action.
     const vh=Math.min(h,w/aspect),vw=vh*aspect;
     const left=(w-vw)*.5,top=(h-vh)*(portrait?.48:.64);
@@ -179,15 +181,20 @@ export function model(index,portrait){
     bake=new T.WebGLRenderTarget(width,height,{depthTexture:new T.DepthTexture(width,height)});
     const old=renderer.getRenderTarget();
     fit(w/h);
+    // Only bake the reference-projected surfaces. Dynamic meshes are still
+    // at their construction transforms until the first animation sample.
+    const excluded=scene.children.filter(n=>n.visible&&n.material!==material&&n!==sky);
+    for(const object of excluded)object.visible=false;
     scene.overrideMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
     renderer.setRenderTarget(bake);renderer.render(scene,camera);
     scene.overrideMaterial.dispose();scene.overrideMaterial=null;
+    for(const object of excluded)object.visible=true;
     renderer.setRenderTarget(old);
     material.uniforms.depthMap.value=bake.depthTexture;
   }
   function dispose(){
-    scene.traverse(n=>{n.geometry?.dispose();if(n.material!==material)n.material?.dispose();});
+    scene.traverse(n=>{n.geometry?.dispose();for(const mat of [n.material].flat())if(mat&&mat!==material)mat.dispose();});
     material.dispose();bake?.dispose();
   }
-  return {scene,camera,fit,prepare,dispose,material,portrait,w,h,f,ground,depth,point,random,add,place,batch,box,ball,rod,path,solid,floor};
+  return {scene,camera,fit,prepare,dispose,material,portrait,w,h,f,horizon,ground,depth,point,random,add,place,batch,box,ball,rod,path,solid,floor};
 }
