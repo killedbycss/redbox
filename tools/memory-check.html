@@ -1,0 +1,43 @@
+<body><script type=module>
+import * as T from '../vendor/three.module.js'
+import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js'
+import {createSeatedRoom} from '../src/seated-room.js'
+import {createGestures} from '../src/gestures.js'
+import {textureClay} from '../src/materials.js'
+import {createMemoryWorld} from '../src/memory-worlds.js'
+import {atlas} from '../src/memory-model.js'
+const r=new T.WebGLRenderer({antialias:true});r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.toneMapping=T.ACESFilmicToneMapping
+document.body.append(r.domElement)
+for(let i=0;i<3;i++)for(let p of [true,false])atlas(i,p)
+const f=(await new GLTFLoader().loadAsync('../assets/bust.glb')).scene
+textureClay(f,{value:0},new T.Vector3())
+createGestures(f).update({unfolding:1,finale:1})
+new T.Group().add(f)
+const c=new T.PerspectiveCamera(20.3,1,.1,100);c.position.set(-2,2.7,12);c.lookAt(0,2.7,0)
+const s=createSeatedRoom();s.begin(f,c)
+const render=r.render.bind(r)
+let projected
+r.render=(scene,camera)=>{
+  const support=scene.getObjectByName('Seat support')
+  if(support){
+    const chair=scene.children.find(n=>n.isGroup&&n.children.some(i=>i.geometry?.type==='ExtrudeGeometry'))
+    if(chair)projected=chair.position.clone().project(camera).toArray()
+  }
+  render(scene,camera)
+}
+window.testSeat=(w,h)=>{
+  r.setSize(w,h)
+  const result=[]
+  for(const time of [24,26.5,26.8,27.5,30,34.49,34.8,35.8,38,42.6,46,51,52,55,58,60.5,62]){
+    s.render(time,f,r,w/h,0)
+    result.push(projected)
+  }
+  return {w,h,samples:result.length,unique:[...new Set(result.map(p=>JSON.stringify(p)))]}
+}
+let a;
+window.draw=(time,clay,w,h,d=0)=>{
+r.setSize(w,h)
+if(time<3){a?.dispose();a=createMemoryWorld(time,w/h<.94);a.prepare(r);a.fit(w/h,d);a.material.uniforms.clay.value=clay;r.render(a.scene,a.camera)}
+else s.render(time,f,r,w/h,0)
+return r.domElement.toDataURL('image/jpeg',.93)}
+</script></body>

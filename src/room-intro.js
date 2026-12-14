@@ -1,4 +1,4 @@
-import {createSeatedRoom} from './seated-room.js?v=20261210-worlds-1';
+import {createSeatedRoom} from './seated-room.js?v=20261213-memory-5';
 import * as THREE from '../vendor/three.module.js';
 import {smooth} from './story.js';
 
@@ -12,11 +12,6 @@ export function createRoomIntro(renderer) {
   scene.add(new THREE.HemisphereLight(0xf7eeea,0x91878a,.98));
   const portraitLight=new THREE.DirectionalLight(0xffeee5,2.48);
   portraitLight.position.set(-3.5,5.3,4.5);scene.add(portraitLight);
-  const room=new THREE.Group();
-  scene.add(room);room.renderOrder=-2;
-  const lightPositions=Array.from({length:3},()=>new THREE.Vector3());
-  const lightDirections=[new THREE.Vector3(-1,0,.06).normalize(),new THREE.Vector3(0,1,.06).normalize(),new THREE.Vector3(1,0,.06).normalize()];
-  let portraitBounds;
   let previousCamera;
   let seatedRoom;
   const ensureSeated=()=>seatedRoom??=createSeatedRoom();
@@ -30,100 +25,100 @@ export function createRoomIntro(renderer) {
   const assemblyRotation=new THREE.Quaternion();
   const baseDirections=[new THREE.Vector3(-1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(1,0,0)];
   const greenInverse=new THREE.Matrix4();
-  function beamMesh(color,half=.585) {
-    const far=half+14*.46;
-    const points=[[-half,-half,0],[half,-half,0],[half,half,0],[-half,half,0],[-far,-far,14],[far,-far,14],[far,far,14],[-far,far,14]];
-    const positions=[];
-    for(const face of [[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]) for(const i of [0,1,2,0,2,3]) positions.push(...points[face[i]]);
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    return new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color,transparent:true,opacity:.18,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending}));
-  }
-  const roomUniforms={lightPositions:{value:lightPositions},lightDirections:{value:lightDirections},arrival:{value:0},finalFill:{value:0},pocket:{value:0},greenInverse:{value:greenInverse},greenActive:{value:0}};
-  const wallMaterial=new THREE.ShaderMaterial({
-    uniforms:roomUniforms,side:THREE.DoubleSide,depthWrite:false,
-    vertexShader:`varying vec3 worldPoint;varying vec3 worldNormal; void main(){worldNormal=normalize(mat3(modelMatrix)*normal);worldPoint=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(worldPoint,1.);}`,
-    fragmentShader:`varying vec3 worldPoint;varying vec3 worldNormal;uniform vec3 lightPositions[3],lightDirections[3];uniform float arrival,finalFill,pocket,greenActive;uniform mat4 greenInverse;
-    void main(){float lit=0.;for(int i=0;i<3;i++){
-      vec3 delta=worldPoint-lightPositions[i];vec3 axis=lightDirections[i];
-      vec3 right=normalize(cross(axis,vec3(0.,0.,1.)));vec3 up=cross(right,axis);
-      float distance=dot(delta,axis);float spread=.585+max(distance,0.)*.46;
-      float edge=max(abs(dot(delta,right)),abs(dot(delta,up)));
-      float cone=(1.-smoothstep(spread-.05,spread+.05,edge))*step(0.,distance);
-      for(int sampleIndex=0;sampleIndex<24;sampleIndex++) {
-        vec3 probe=mix(cameraPosition,worldPoint,float(sampleIndex)/23.)-lightPositions[i];
-        float along=dot(probe,axis);float width=.585+max(along,0.)*.46;
-        float across=max(abs(dot(probe,right)),abs(dot(probe,up)));
-        cone=max(cone,(1.-smoothstep(width-.05,width+.05,across))*step(0.,along));
-      }
-      lit+=cone;}
-    lit=clamp(lit*arrival,0.,1.);
-
-    vec3 eye=(greenInverse*vec4(cameraPosition,1.)).xyz;
-    vec3 hit=(greenInverse*vec4(worldPoint,1.)).xyz;
-    vec3 ray=hit-eye;
-    float green=0.;
-    for(int sampleIndex=0;sampleIndex<32;sampleIndex++) {
-      vec3 local=eye+ray*(float(sampleIndex)/31.);
-      float spread=.585+max(local.z,0.)*.46;
-      green=max(green,(1.-smoothstep(spread-.06,spread+.06,max(abs(local.x),abs(local.y))))*step(.02,local.z)*step(local.z,14.));
-    }
-    green*=greenActive;
-    if(pocket>.5 && green<.5) discard;
-    if(pocket<.5 && green>.5) lit=1.;
-    float shade=.48+.32*abs(worldNormal.y)+.12*abs(worldNormal.x);
-    vec2 grid=abs(fract(worldPoint.xz*.55)-.5);
-    float seams=(1.-smoothstep(.475,.49,max(grid.x,grid.y)));
-    float floorDetail=mix(1.,.82+.18*seams,abs(worldNormal.y));
-    vec3 yellow=vec3(1.,.64,.012)*lit*shade*floorDetail;
-    vec3 emerald=vec3(.035)*shade*floorDetail;
-    vec3 color=mix(yellow,emerald,green);
-    gl_FragColor=vec4(color,1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-    }`
+  const loader=new THREE.TextureLoader();
+  const rooms=['left','top','right'].map(side=>{
+    const texture=loader.load(new URL('../assets/bedroom-'+side+'.png',import.meta.url).href);
+    texture.colorSpace=THREE.SRGBColorSpace;
+    return texture;
   });
-  function wall(w,h,x,y,z,rx=0,ry=0) {
-    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),wallMaterial);
-    mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,0);room.add(mesh);return mesh;
-  }
-  wall(18,24,0,2,-5);
-  const floor=wall(18,20,0,-5,3,-Math.PI/2);
-  wall(20,24,-9,2,3,0,Math.PI/2);
-  wall(20,24,9,2,3,0,-Math.PI/2);
-  wall(18,20,0,10,3,Math.PI/2);
-  const edges=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(18,10.7,20)),new THREE.LineBasicMaterial({color:0x6a4a08}));
-  edges.position.set(0,4.65,3);room.add(edges);
+  const chairView=new THREE.WebGLRenderTarget(1,1,{samples:4});
+  const inversePanes=baseDirections.map(()=>new THREE.Matrix4());
+  const uniforms={
+    bedrooms:{value:rooms},chairView:{value:chairView.texture},inversePanes:{value:inversePanes},
+    greenInverse:{value:greenInverse},arrival:{value:0},frontActive:{value:0},aspect:{value:1}
+  };
+  // Intersect a viewing ray with all six planes of each square light volume.
+  const backdrop=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.ShaderMaterial({
+    uniforms,depthTest:false,depthWrite:false,
+    vertexShader:`varying vec2 st;varying vec3 viewRay;
+      void main(){
+        st=uv;
+        vec2 xy=(position.xy+vec2(projectionMatrix[2].xy))/vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+        viewRay=vec3(xy,-1.)*mat3(viewMatrix);
+        gl_Position=vec4(position.xy,1.,1.);
+      }`,
+    fragmentShader:`varying vec2 st;varying vec3 viewRay;
+      uniform sampler2D bedrooms[3],chairView;
+      uniform mat4 inversePanes[3],greenInverse;
+      uniform float arrival,frontActive,aspect;
+      void clipPlane(inout vec2 interval,float gap,float slope){
+        if(abs(slope)<.000001){if(gap<0.)interval.y=-1.;return;}
+        float t=-gap/slope;
+        if(slope>0.) interval.x=max(interval.x,t);
+        else interval.y=min(interval.y,t);
+      }
+      float beam(mat4 basis){
+        vec3 o=(basis*vec4(cameraPosition,1.)).xyz;
+        vec3 d=mat3(basis)*normalize(viewRay);
+        vec2 span=vec2(0.,80.);
+        clipPlane(span,o.z,d.z);
+        clipPlane(span,48.-o.z,-d.z);
+        float h=.585+.46*o.z;
+        clipPlane(span,h+o.x,.46*d.z+d.x);
+        clipPlane(span,h-o.x,.46*d.z-d.x);
+        clipPlane(span,h+o.y,.46*d.z+d.y);
+        clipPlane(span,h-o.y,.46*d.z-d.y);
+        float depth=span.y-span.x;
+        return smoothstep(0.,max(.16,min(.6,2.*fwidth(depth))),depth);
+      }
+      vec3 photo(sampler2D tex,vec2 center,float anchor){
+        vec2 scale=vec2(aspect/(16./9.),1.);
+        vec2 uv=(st-center)*scale+vec2(anchor,.5);
+        vec2 edge=min(uv,1.-uv);
+        return texture2D(tex,uv).rgb*smoothstep(0.,.04,min(edge.x,edge.y));
+      }
+      void main(){
+        vec3 weights=vec3(beam(inversePanes[0]),beam(inversePanes[1]),beam(inversePanes[2]));
+        float narrow=1.-smoothstep(.65,1.45,aspect);
+        vec3 c=photo(bedrooms[0],vec2(.22,.50+.13*narrow),.40)*weights.x
+              +photo(bedrooms[1],vec2(.50,1.04),.50)*weights.y
+              +photo(bedrooms[2],vec2(.78,.50-.27*narrow),.98-.23*min(1.,aspect/1.778))*weights.z;
+        c*=arrival/max(1.,weights.x+weights.y+weights.z);
+        float mask=frontActive*beam(greenInverse);
+        gl_FragColor=vec4(mix(c,texture2D(chairView,st).rgb,mask),1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  }));
+  backdrop.frustumCulled=false;backdrop.renderOrder=-20;scene.add(backdrop);
+  let previewReady=false;
   const panes=[];
   const starts=[[-4,3.6,1],[0,6,0],[4,3.6,1]];
   const offscreen=[[-12,4.2,1],[0,13,0],[12,4.2,1]];
   const ends=[[-.735,2.706,-.028],[-.15,3.291,-.028],[.435,2.706,-.028]];
-  const rotations=[Math.PI/2,0,-Math.PI/2];
   const white=new THREE.MeshBasicMaterial({color:0xffffff,toneMapped:false,side:THREE.DoubleSide});
   for(let i=0;i<3;i++) {
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),white);
     scene.add(mesh);
-    const source=new THREE.PointLight(0xffc400,0,24,1.5);scene.add(source);
-    const beam=beamMesh(0xffc400);scene.add(beam);
-    panes.push({mesh,source,beam});
+    panes.push(mesh);
   }
   const front=new THREE.Mesh(new THREE.PlaneGeometry(1.17,1.17),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false}));scene.add(front);
-  const greenBeam=beamMesh(0xffffff,.585);greenBeam.material.opacity=.025;scene.add(greenBeam);
-  const pocketMaterial=wallMaterial.clone();
-  pocketMaterial.depthWrite=false;
-  pocketMaterial.uniforms={...roomUniforms,pocket:{value:1}};
-  function pocketBox(w,h,d,x,y,z){
-    const box=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),pocketMaterial);
-    box.position.set(x,y,z);box.renderOrder=-1;scene.add(box);
-  }
-  // Quiet architecture behind the figure, with no foreground furniture.
-  pocketBox(12,.15,8,0,-10,-3);
-  pocketBox(.16,5,.25,-4,1.8,-4.7);
-  pocketBox(.16,5,.25,4,1.8,-4.7);
-  pocketBox(8,.16,.25,0,4.3,-4.7);
-  const frontLight=new THREE.PointLight(0xffcf18,0,30,1);scene.add(frontLight);
   return {
     preload(section){return section===5?ensureSeated().preload(renderer):renderer.compileAsync(scene,camera);},
-    begin(sourceCamera){transitionTexture?.dispose();transitionTexture=undefined;previousCamera=sourceCamera.clone();portraitBounds=undefined;seatingStarted=false;},
+    begin(sourceCamera,sourceScene){
+      transitionTexture?.dispose();
+      transitionTexture=undefined;
+      previousCamera=sourceCamera.clone();previewReady=false;seatingStarted=false;
+      if(sourceScene){
+        const size=renderer.getDrawingBufferSize(new THREE.Vector2());
+        transitionTexture=new THREE.WebGLRenderTarget(size.x,size.y,{samples:4});
+        renderer.setRenderTarget(transitionTexture);
+        renderer.render(sourceScene,sourceCamera);
+        renderer.setRenderTarget(null);
+        dissolveMaterial.map=transitionTexture.texture;
+        dissolveMaterial.needsUpdate=true;
+      }
+    },
     reset(figure){seatedRoom?.reset(figure);seatingStarted=false;},
     showSeated(elapsed,figure,sourceCamera,aspect,route=0,release=0){
       if(!seatingStarted){ensureSeated().begin(figure,sourceCamera);seatingStarted=true;}
@@ -134,34 +129,29 @@ export function createRoomIntro(renderer) {
       const t=elapsed/1000;
       if(t>=11.5) {
         if(!seatingStarted){
+          transitionTexture?.dispose();
           const size=renderer.getDrawingBufferSize(new THREE.Vector2());
-          transitionTexture=new THREE.FramebufferTexture(size.x,size.y);
-          renderer.copyFramebufferToTexture(transitionTexture);
-          dissolveMaterial.map=transitionTexture;dissolveMaterial.needsUpdate=true;
-          ensureSeated().begin(sculpture,camera);seatingStarted=true;
+          transitionTexture=new THREE.WebGLRenderTarget(size.x,size.y,{samples:4});
+          const parent=sculpture.parent;
+          scene.add(sculpture);
+          renderer.setRenderTarget(transitionTexture);
+          renderer.render(scene,camera);
+          renderer.setRenderTarget(null);
+          parent?.add(sculpture);
+          dissolveMaterial.map=transitionTexture.texture;dissolveMaterial.needsUpdate=true;
+          if(!previewReady)ensureSeated().begin(sculpture,camera);
+          seatingStarted=true;
         }
         seatedRoom.render(Math.max(0,t-11.5),sculpture,renderer,aspect);
         const opacity=1-smooth((t-11.5)/1.8);
         if(opacity>0){dissolveMaterial.opacity=opacity;renderer.autoClear=false;renderer.render(dissolveScene,dissolveCamera);renderer.autoClear=true;}
+        else if(transitionTexture){transitionTexture.dispose();transitionTexture=undefined;dissolveMaterial.map=null;}
         return;
       }
-      const whiteOpacity=1-smooth((t-12.5)/2.5);
+      const whiteOpacity=1-smooth((t-9.5)/1.85);
       white.transparent=true;white.opacity=whiteOpacity;white.depthWrite=whiteOpacity===1;
       front.material.transparent=true;front.material.opacity=whiteOpacity;front.material.depthWrite=whiteOpacity===1;
       camera.aspect=aspect;
-      if(sculpture && !portraitBounds) {
-        sculpture.updateMatrixWorld(true);
-        portraitBounds=new THREE.Box3().setFromObject(sculpture,true);
-        floor.position.y=portraitBounds.min.y-.12;
-      }
-      if(portraitBounds && !previousCamera) {
-        const center=portraitBounds.getCenter(new THREE.Vector3());
-        const size=portraitBounds.getSize(new THREE.Vector3());
-        const halfFov=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-        const distance=Math.max(7,(size.y+.8)/(1.6*halfFov),size.x/(1.6*halfFov*aspect))+size.z/2;
-        camera.position.set(center.x,center.y+.2,portraitBounds.max.z+distance);
-        camera.lookAt(center.x,center.y+.2,0);
-      }
       if(previousCamera) {
         // Continue the preceding shot exactly: no refit, zoom or camera blend.
         camera.copy(previousCamera);
@@ -173,25 +163,27 @@ export function createRoomIntro(renderer) {
       assemblyRotation.setFromEuler(new THREE.Euler(pointer.y*.18,pointer.x*.30,0));
       const gather=smooth((t-4)/3.5);
       const arrival=smooth((t-1)/2);
-      const fill=smooth((t-9.5)/3);
-      roomUniforms.arrival.value=arrival;
-      roomUniforms.finalFill.value=fill;
-      edges.visible=false;
-      edges.material.transparent=true;edges.material.opacity=.25*arrival;
+      uniforms.arrival.value=arrival;
+      uniforms.aspect.value=aspect;
+      uniforms.frontActive.value=t>=7.5?1:0;
+      if(t>=6){
+        const size=renderer.getDrawingBufferSize(new THREE.Vector2());
+        if(!previewReady||chairView.width!==size.x||chairView.height!==size.y){
+          chairView.setSize(size.x,size.y);
+          if(!previewReady)ensureSeated().begin(sculpture,camera);
+          seatedRoom.render(7.5,sculpture,renderer,aspect,0,0,chairView);
+          previewReady=true;
+        }
+      }
       scene.background.setRGB(0,0,0);
-      panes.forEach(({mesh,source,beam},i)=>{
+      panes.forEach((mesh,i)=>{
         mesh.visible=t>1;
         mesh.position.fromArray(offscreen[i]).lerp(new THREE.Vector3(...starts[i]),arrival).lerp(new THREE.Vector3(...ends[i]),gather);
         mesh.position.sub(cubeCenter).applyQuaternion(assemblyRotation).add(cubeCenter);
-        lightDirections[i].copy(baseDirections[i]).applyQuaternion(assemblyRotation);
-        lightPositions[i].copy(mesh.position);
-        // The emitting normal, the visible beam and the room mask share one axis.
-        const direction=lightDirections[i];
+        const direction=baseDirections[i].clone().applyQuaternion(assemblyRotation);
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),direction);
-        source.position.copy(mesh.position);source.intensity=0;
-        beam.position.copy(mesh.position);beam.quaternion.copy(mesh.quaternion);
-        beam.visible=mesh.visible;beam.material.opacity=.18*arrival;
-
+        mesh.updateMatrixWorld(true);
+        inversePanes[i].copy(mesh.matrixWorld).invert();
       });
       const rise=smooth((t-7.5)/2);
       front.visible=t>=7.5;
@@ -201,18 +193,9 @@ export function createRoomIntro(renderer) {
       front.rotation.set(THREE.MathUtils.lerp(Math.PI/2,0,rise),0,0);
       front.position.sub(cubeCenter).applyQuaternion(assemblyRotation).add(cubeCenter);
       front.quaternion.premultiply(assemblyRotation);
-      frontLight.position.copy(front.position);frontLight.intensity=0;
+
       front.updateMatrixWorld(true);
       greenInverse.copy(front.matrixWorld).invert();
-      // Remove pane scale from the light's basis; its source width is already explicit.
-      const lightMatrix=new THREE.Matrix4().compose(front.position,front.quaternion,new THREE.Vector3(1,1,1));
-      greenInverse.copy(lightMatrix).invert();
-      roomUniforms.greenActive.value=t>=7.5 ? 1 : 0;
-      greenBeam.visible=front.visible;greenBeam.position.copy(front.position);greenBeam.quaternion.copy(front.quaternion);
-      const eyeInGreen=camera.position.clone().applyMatrix4(greenInverse);
-      const greenCoversView=front.visible && eyeInGreen.z>0 && Math.max(Math.abs(eyeInGreen.x),Math.abs(eyeInGreen.y))<.585+eyeInGreen.z*.46;
-      if(greenCoversView) for(const {beam} of panes) beam.visible=false;
-
       const parent=sculpture?.parent;
       const visible=sculpture?.visible;
       if(sculpture){scene.add(sculpture);sculpture.visible=true;}
@@ -220,6 +203,15 @@ export function createRoomIntro(renderer) {
       renderer.render(scene,camera);
 
       if(sculpture){parent?.add(sculpture);sculpture.visible=visible;}
+      if(transitionTexture){
+        dissolveMaterial.opacity=1-smooth(t/.85);
+        renderer.autoClear=false;
+        renderer.render(dissolveScene,dissolveCamera);
+        renderer.autoClear=true;
+        if(t>=.85){
+          transitionTexture.dispose();transitionTexture=undefined;dissolveMaterial.map=null;
+        }
+      }
     }
   };
 }

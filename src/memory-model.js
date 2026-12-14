@@ -1,0 +1,193 @@
+import * as T from '../vendor/three.module.js';
+import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from '../vendor/addons/utils/BufferGeometryUtils.js';
+
+const V=T.Vector3;
+const names=['ouroboros','eraser','past'];
+const loader=new T.TextureLoader();
+const textures=new Map();
+export function atlas(index,portrait){
+  const name=names[index]+(portrait?'-mobile':'');
+  if(!textures.has(name)){
+    const map=loader.load(new URL('../assets/'+name+'.png',import.meta.url).href);
+    map.colorSpace=T.SRGBColorSpace;
+    map.anisotropy=4;
+    textures.set(name,map);
+  }
+  return textures.get(name);
+}
+
+// Layout coordinates are measured in the two reference camera frames.
+// d is distance along the optical axis in units of one focal length.
+export function model(index,portrait){
+  const [w,h]=portrait?[756,1344]:index?[2688,1512]:[2048,1152];
+  const f=h*1.45, horizon=h*[.57,.44,.49][index],ground=horizon-h;
+  const point=(x,y,d)=>new V((x-w/2)*d,(horizon-y)*d,-f*d);
+  const depth=y=>ground/(horizon-y);
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(40,w/h,20,20*f);
+  const geometries=[];
+  let seed=365;
+  const random=()=>((seed=seed*16807%2147483647)/2147483647);
+  const material=new T.ShaderMaterial({
+    side:T.DoubleSide,toneMapped:false,
+    uniforms:{photo:{value:atlas(index,portrait)},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},deskShift:{value:0}},
+    vertexShader:`attribute vec3 uvq;
+      varying vec3 coord,n;
+      void main(){
+        coord=uvq;
+        n=normalMatrix*normal;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`uniform sampler2D photo,depthMap;
+      uniform float clay,deskShift;
+      uniform vec2 range;
+      varying vec3 coord,n;
+      void main(){
+        vec2 uv=coord.xy/coord.z;
+        vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
+        float key=max(0.,dot(N,normalize(vec3(.48,.84,.52))));
+        float light=.48+.16*N.y+.64*key;
+        vec3 surface=texture2D(photo,uv).rgb;
+        vec2 texel=1./vec2(textureSize(depthMap,0));
+        float z=max(max(texture2D(depthMap,uv+texel).r,texture2D(depthMap,uv-texel).r),
+                    max(texture2D(depthMap,uv+vec2(texel.x,-texel.y)).r,texture2D(depthMap,uv+vec2(-texel.x,texel.y)).r));
+        float nearest=range.x*range.y/(range.y-z*(range.y-range.x));
+        // Newly exposed backs and recessed surfaces use unpainted clay.
+        float hidden=smoothstep(.01,.05,coord.z/nearest-1.);
+        // Only the portrait desktop needs a clean area where the pencil was.
+        if(deskShift>0.){
+          vec2 xy=vec2(uv.x*756.,(1.-uv.y)*1344.);
+          vec2 axis=vec2(305.,164.);
+          float t=clamp(dot(xy-vec2(417.,895.),axis)/dot(axis,axis),0.,1.);
+          vec2 v=xy-vec2(417.,895.)-t*axis;
+          float width=28.+31.*smoothstep(0.,.65,t)-49.*smoothstep(.66,1.,t);
+          float replace=1.-smoothstep(width,width+25.,length(v));
+          vec3 table=texture2D(photo,vec2(.48+.08*uv.x,.10+.06*uv.y)).rgb;
+          surface=mix(surface,table,replace);
+          hidden*=1.-replace;
+          float shadow=1.-smoothstep(8.,74.,abs(v.y-deskShift-38.));
+          surface*=1.-.55*shadow*smoothstep(355.,488.,xy.x)*(1.-smoothstep(659.,770.,xy.x));
+        }
+        vec3 color=mix(surface*(.93+.09*light),vec3(.34*light),max(hidden,clay));
+        gl_FragColor=vec4(color,1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  function add(g){
+    if(!g.index)g.setIndex(Array.from({length:g.attributes.position.count},(_,i)=>i));
+    g.deleteAttribute('uv');
+    if(!g.attributes.normal)g.computeVertexNormals();
+    geometries.push(g);
+    return g;
+  }
+  function batch(name){
+    if(!geometries.length)return;
+    const geo=mergeGeometries(geometries);
+    geometries.length=0;
+    const pos=geo.attributes.position,coords=new Float32Array(pos.count*3);
+    for(let i=0;i<pos.count;i++){
+      const z=-pos.getZ(i);
+      coords[3*i]=.5*z+f*pos.getX(i)/w;
+      coords[3*i+1]=(1-horizon/h)*z+f*pos.getY(i)/h;
+      coords[3*i+2]=z;
+    }
+    geo.setAttribute('uvq',new T.BufferAttribute(coords,3));
+    const obj=new T.Mesh(geo,material);obj.name=name;scene.add(obj);return obj;
+  }
+  const place=(g,p)=>add(g.translate(p.x,p.y,p.z));
+  function box(x,y,d,b,a,t,r=0,angle=0,yaw=0){
+    const g=r?new RoundedBoxGeometry(b,a,t,3,r):new T.BoxGeometry(b,a,t);
+    place(g.rotateY(yaw).rotateZ(-angle).scale(d,d,d),point(x,y,d));
+  }
+  function ball(x,y,d,r,ry=r,rz=r,angle=0){
+    return place(new T.SphereGeometry(1,24,16).scale(r*d,ry*d,rz*d).rotateZ(-angle),point(x,y,d));
+  }
+  function rod(a,b,r,s=r,sides=10){
+    const A=point(...a),B=point(...b),dir=B.clone().sub(A);
+    const g=new T.CylinderGeometry(s*b[2],r*a[2],dir.length(),sides);
+    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new V(0,1,0),dir.normalize()));
+    place(g,A.lerp(B,.5));
+  }
+  function path(points,r,segments=64){
+    const curve=new T.CatmullRomCurve3(points.map(p=>point(...p)));
+    add(new T.TubeGeometry(curve,segments,r*points[0][2],8,false));
+    return curve;
+  }
+  function solid(points,d,t,bevel=0){
+    const shape=new T.Shape(points.map(([x,y])=>new T.Vector2((x-w/2)*d,(horizon-y)*d)));
+    const g=new T.ExtrudeGeometry(shape,{depth:t*d,bevelEnabled:bevel>0,bevelSize:bevel*d,bevelThickness:bevel*d,bevelSegments:3});
+    add(g.translate(0,0,-(f+t)*d));
+  }
+  // Sample the actual horizontal support in perspective. A flat patch in the
+  // near field keeps all four feet on the same level even on rocky terrain.
+  function floor(edge,roughness){
+    const g=new T.PlaneGeometry(1,1,200,112),p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const u=p.getX(i)+.5,v=p.getY(i)+.5;
+      const x=w*(u*1.12-.06),y=T.MathUtils.lerp(h*1.1,edge(x),v);
+      const q=point(x,y,depth(y));
+      const noise=Math.sin(x*.021+y*.074)+.5*Math.cos(y*.11-x*.04)+random()*.48;
+      const level=T.MathUtils.smoothstep(y/h,.81,.865)*T.MathUtils.smoothstep(u,.53,.63);
+      p.setXYZ(i,q.x,ground+roughness*noise*(1-level),q.z);
+    }
+    g.computeVertexNormals();add(g);
+    batch(['Lunar ground','Desktop','Snow'][index]);
+
+  }
+  const sky=new T.Mesh(new T.SphereGeometry(f*12,32,24),new T.ShaderMaterial({
+    side:T.BackSide,toneMapped:false,
+    uniforms:{high:{value:new T.Color([0x373737,0x818181,0xc3ced8][index])},low:{value:new T.Color([0x393939,0x616161,0xe6e5e3][index])}},
+    vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform vec3 high,low;varying vec3 v;
+      void main(){gl_FragColor=vec4(mix(low,high,smoothstep(-.1,.37,normalize(v).y)),1.);
+      #include <colorspace_fragment>
+      }`
+  }));
+  sky.name='Sky';scene.add(sky);
+  let bake;
+  function fit(aspect,drift=0,seated=false){
+    if(portrait&&index===1){
+      const offset=seated?90:0;
+      const pencil=scene.getObjectByName('Hexagonal pencil');
+      // Shear in camera space keeps the whole pencil on the same scan lines
+      // relative to the tabletop when clearing room for the four feet.
+      pencil.matrixAutoUpdate=false;
+      pencil.matrix.makeShear(0,0,0,0,0,offset/f);
+      pencil.matrixWorldNeedsUpdate=true;
+      material.uniforms.deskShift.value=offset;
+      if(pencil.material===material){
+        pencil.material=material.clone();
+        pencil.material.uniforms={...material.uniforms,deskShift:{value:0}};
+      }
+    }
+    // Crop along one axis only, preserving the ground below the action.
+    const vh=Math.min(h,w/aspect),vw=vh*aspect;
+    const left=(w-vw)*.5,top=(h-vh)*(portrait?.48:.64);
+    camera.aspect=aspect;
+    camera.fov=T.MathUtils.radToDeg(2*Math.atan(vh/(2*f)));
+    camera.updateProjectionMatrix();
+    camera.projectionMatrix.elements[8]=2*(left+vw/2-w/2)/vw;
+    camera.projectionMatrix.elements[9]=2*(horizon-top)/vh-1;
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    camera.position.set(drift*h*.018,0,0);
+    camera.lookAt(0,0,-f*2.15);
+    camera.updateMatrixWorld();
+  }
+  function prepare(renderer){
+    if(bake)return;
+    const width=Math.min(w,1800),height=Math.round(width*h/w);
+    bake=new T.WebGLRenderTarget(width,height,{depthTexture:new T.DepthTexture(width,height)});
+    const old=renderer.getRenderTarget();
+    fit(w/h);
+    scene.overrideMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
+    renderer.setRenderTarget(bake);renderer.render(scene,camera);
+    scene.overrideMaterial.dispose();scene.overrideMaterial=null;
+    renderer.setRenderTarget(old);
+    material.uniforms.depthMap.value=bake.depthTexture;
+  }
+  function dispose(){
+    scene.traverse(n=>{n.geometry?.dispose();if(n.material!==material)n.material?.dispose();});
+    material.dispose();bake?.dispose();
+  }
+  return {scene,camera,fit,prepare,dispose,material,portrait,w,h,f,ground,depth,point,random,add,place,batch,box,ball,rod,path,solid,floor};
+}
