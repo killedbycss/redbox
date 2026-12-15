@@ -1,0 +1,109 @@
+<!doctype html><meta charset="utf-8"><title>Redbox performance check</title>
+<body style="margin:0;background:#111;color:#eee;font:14px monospace">
+<p>Контрольные кадры и замеры: откройте консоль и вызовите await check().</p>
+<script type="module">
+import * as T from '../vendor/three.module.js';
+import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
+import {createSeatedRoom} from '../src/seated-room.js';
+import {createGestures} from '../src/gestures.js';
+import {textureClay} from '../src/materials.js?v=23';
+const r=new T.WebGLRenderer({antialias:true,powerPreference:new URLSearchParams(location.search).get('gpu')==='high'?'high-performance':'default'});
+r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFSoftShadowMap;
+r.toneMapping=T.ACESFilmicToneMapping;r.info.autoReset=false;
+document.body.append(r.domElement);
+let frameSkeletons=new Set();
+const render=r.render.bind(r);
+r.render=(scene,camera)=>{
+ scene.traverseVisible(node=>{if(node.isSkinnedMesh)frameSkeletons.add(node.skeleton);});
+ return render(scene,camera);
+};
+const figure=(await new GLTFLoader().loadAsync('../assets/bust.glb')).scene;
+textureClay(figure,{value:0},new T.Vector3());
+createGestures(figure).update({unfolding:1,finale:1});
+new T.Group().add(figure);
+const camera=new T.PerspectiveCamera(20.3,1,.1,100);
+camera.position.set(-2,2.7,12);camera.lookAt(0,2.7,0);
+const room=createSeatedRoom();room.begin(figure,camera);
+const gl=r.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
+window.check=async(w=640,h=400,readbackTimings=true)=>{
+ r.setSize(w,h);
+ const samples=[[2,0],[8,0],[24,0],[30,0],[38,0],[46,0],[55,0],[62,.68],[62,1.3],[62,1.6]];
+ // Warm scenes, texture uploads and deferred construction before measurement.
+ for(const [t,route] of samples)room.render(t,figure,r,w/h,route);
+ await new Promise(resolve=>setTimeout(resolve,2500));
+ for(const [t,route] of samples)room.render(t,figure,r,w/h,route);
+ const result=[];
+ for(const [t,route] of samples){
+  r.info.reset();frameSkeletons.clear();room.render(t,figure,r,w/h,route);
+  const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)),v=>v.toString(16).padStart(2,'0')).join('');
+  const calls=r.info.render.calls,triangles=r.info.render.triangles;
+  const timings=[];
+  for(let i=0;i<20;i++){
+   const start=performance.now();room.render(t+i/60,figure,r,w/h,route);
+   if(readbackTimings)gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+   timings.push(performance.now()-start);
+  }
+  timings.sort((a,b)=>a-b);
+  // Includes synchronous readback overhead; these are not RAF/GPU-only timings.
+  result.push({t,route,hash,calls,triangles,skeletons:frameSkeletons.size,readbackP50:readbackTimings?timings[10]:undefined,readbackP95:readbackTimings?timings[18]:undefined});
+  await new Promise(requestAnimationFrame);
+ }
+ return {w,h,gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),samples:result};
+};
+window.checkReady=true;
+window.gpuBench=async(w=1536,h=960)=>{
+ r.setSize(w,h);
+ const ext=gl.getExtension('EXT_disjoint_timer_query_webgl2');
+ if(!ext)throw Error('GPU timer unavailable');
+ for(let i=0;i<5;i++)room.render(62+i/60,figure,r,w/h,1.3);
+ await new Promise(resolve=>setTimeout(resolve,1500));
+ const queries=[],cpu=[];
+ for(let i=0;i<40;i++){
+  const q=gl.createQuery();gl.beginQuery(ext.TIME_ELAPSED_EXT,q);
+  const start=performance.now();room.render(62+i/60,figure,r,w/h,1.3);cpu.push(performance.now()-start);
+  gl.endQuery(ext.TIME_ELAPSED_EXT);queries.push(q);
+  await new Promise(requestAnimationFrame);
+ }
+ const last=queries.at(-1);let attempts=0;
+ while(!gl.getQueryParameter(last,gl.QUERY_RESULT_AVAILABLE)){
+  if(++attempts>1000)throw Error('GPU timeout');
+  await new Promise(resolve=>setTimeout(resolve,10));
+ }
+ if(gl.getParameter(ext.GPU_DISJOINT_EXT))throw Error('GPU clock disjoint');
+ const gpu=queries.map(q=>{const t=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;gl.deleteQuery(q);return t;});
+ cpu.sort((a,b)=>a-b);gpu.sort((a,b)=>a-b);
+ return {size:[w,h],gpu:debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'',cpuP50:cpu[19],cpuP95:cpu[37],gpuP50:gpu[19],gpuP95:gpu[37]};
+};
+window.checkStationCache=async(w=640,h=400)=>{
+ const url=new URL('../src/memory-worlds.js',location.href);
+ const source=(await (await fetch(url)).text()).replace(/from '([^']+)'/g,(_,path)=>`from '${new URL(path,url).href}'`);
+ const baseline=source.replace('if(key===2&&cached.world','if(false&&key===2&&cached.world');
+ if(baseline===source)throw Error('Cache baseline substitution failed');
+ const load=s=>import(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));
+ const original=(await load(baseline)).createMemoryWorlds();
+ const optimized=(await load(source)).createMemoryWorlds();
+ r.setSize(w,h);
+ for(const world of [original,optimized]){
+  for(let i=0;!world.ready(2,w/h,1);i++){
+   if(i>100)throw Error('Projection load timeout');
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+ }
+ const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
+ const material=new T.MeshBasicMaterial({toneMapped:false});scene.add(new T.Mesh(new T.PlaneGeometry(2,2),material));
+ const capture=async(world,time)=>{
+  r.info.reset();material.map=world.render(r,2,1,1,time);r.render(scene,camera);
+  const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  return {hash:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)),v=>v.toString(16).padStart(2,'0')).join(''),calls:r.info.render.calls,triangles:r.info.render.triangles};
+ };
+ await capture(original,18);await capture(optimized,18);
+ const results=[];
+ for(const time of [18,19,21]){
+  const before=await capture(original,time),after=await capture(optimized,time);
+  if(before.hash!==after.hash)throw Error('Station cache changes image at '+time);
+  results.push({time,before,after});
+ }
+ return results;
+};
+</script>

@@ -4,8 +4,8 @@ import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js'
 import {createSeatedRoom} from '../src/seated-room.js'
 import {createGestures} from '../src/gestures.js'
 import {textureClay} from '../src/materials.js'
-import {createMemoryWorld} from '../src/memory-worlds.js'
-import {atlas} from '../src/memory-model.js'
+import {createMemoryWorld} from '../src/memory-worlds.js?v=22'
+import {atlas} from '../src/memory-model.js?v=22'
 const r=new T.WebGLRenderer({antialias:true});r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.toneMapping=T.ACESFilmicToneMapping
 document.body.append(r.domElement)
 for(let i=0;i<3;i++)for(let p of [true,false])atlas(i,p)

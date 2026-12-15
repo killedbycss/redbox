@@ -2,6 +2,9 @@ import * as T from '../vendor/three.module.js';
 
 export function city(m){
   const {w,h,portrait:p,point,depth,place,batch,ball,rod,path,box,solid,floor,random}=m;
+  // Close the gaps between girders, spires and wires all the way to the sky.
+  const backdrop=new T.PlaneGeometry(w*8,h*8);
+  place(backdrop,point(w*.5,h*.5,8));batch('Far skyline');
   const curb=p?843:991;
   floor(()=>curb,1.4);
   const x0=p?47:780,x1=p?210:1100,x2=p?408:1548,x3=p?533:1806;

@@ -59,6 +59,7 @@ export function createHeadMotion(figure) {
     }
     meshes.push({mesh,positions,normals,rest,restNormals,weights,lids,brow,lips,breath,eyeMesh,
       eye: eyeMesh ? eyeBounds.get(eyeSide(mesh.name)).getCenter(new THREE.Vector3()) : null,
+      fixedNormalsReady:false,
       inverse: mesh.matrixWorld.clone().invert(),
       inverseNormal: new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld.clone().invert())});
     positions.setUsage(THREE.DynamicDrawUsage);
@@ -76,10 +77,14 @@ export function createHeadMotion(figure) {
     }
     return blink;
   }
+  const previous=new Float64Array(7);
+  let applied=false;
   function update(seconds, enabled, state = {orbit:0,finale:0}, gaze = {x:0,y:0}) {
     const fade = THREE.MathUtils.smoothstep(seconds,0,1.5);
     const settling = 1-THREE.MathUtils.smoothstep(state.unfolding??0,.25,.75);
-    const yaw = enabled ? settling*fade*THREE.MathUtils.clamp(.08*Math.sin(seconds*.39)+.025*Math.sin(seconds*.79)+gaze.x*.14,-.22,.22) : 0;
+    const turn=(1-settling)*(1-THREE.MathUtils.smoothstep(state.finale,0,.35));
+    const glance=-.093*Math.sin(2*Math.PI*state.orbit)+.028*Math.sin(seconds*.67);
+    const yaw = enabled ? fade*(turn*glance+settling*THREE.MathUtils.clamp(.08*Math.sin(seconds*.39)+.025*Math.sin(seconds*.79)+gaze.x*.14,-.22,.22)) : 0;
     const nod = enabled ? settling*fade*(.026*Math.sin(seconds*.51)+gaze.y*.055) : 0;
     const blink = enabled ? blinkAt(seconds) : 0;
     const eyeYaw = enabled ? gaze.x*.085 : 0;
@@ -88,11 +93,23 @@ export function createHeadMotion(figure) {
     const pc = Math.cos(eyePitch), ps = Math.sin(eyePitch);
     const tension = enabled ? THREE.MathUtils.smoothstep(Math.sin(seconds*.29),.35,.90)*settling : 0;
     const breathing = enabled ? .008*Math.sin(seconds*1.35) : 0;
+    if(applied&&Object.is(previous[0],yaw)&&Object.is(previous[1],nod)
+      &&Object.is(previous[2],blink)&&Object.is(previous[3],eyeYaw)&&Object.is(previous[4],eyePitch)
+      &&Object.is(previous[5],tension)&&Object.is(previous[6],breathing))return;
+    previous[0]=yaw;previous[1]=nod;previous[2]=blink;previous[3]=eyeYaw;
+    previous[4]=eyePitch;previous[5]=tension;previous[6]=breathing;applied=true;
+    const yawCos=Math.cos(yaw),yawSin=Math.sin(yaw),nodCos=Math.cos(nod),nodSin=Math.sin(nod);
     for(const item of meshes) {
       const {rest,restNormals,weights,lids,positions,normals} = item;
+      const output=positions.array,normalOutput=normals.array;
+      const e=item.inverse.elements,n=item.inverseNormal.elements;
       for(let i=0;i<positions.count;i++) {
         const k=i*3, angle=yaw*weights[i], pitch=nod*weights[i];
-        const c=Math.cos(angle), s=Math.sin(angle), cp=Math.cos(pitch), sp=Math.sin(pitch);
+        const weight=weights[i];
+        const c=weight===0?1:weight===1?yawCos:Math.cos(angle);
+        const s=weight===0?0:weight===1?yawSin:Math.sin(angle);
+        const cp=weight===0?1:weight===1?nodCos:Math.cos(pitch);
+        const sp=weight===0?0:weight===1?nodSin:Math.sin(pitch);
         let x=rest[k]-pivot.x, y=rest[k+1]-pivot.y, z=rest[k+2]-pivot.z;
         if(item.eyeMesh) {
           const ex = rest[k]-item.eye.x;
@@ -109,8 +126,14 @@ export function createHeadMotion(figure) {
           y += item.breath[i]*breathing*.35;
         }
         const rx=c*x+s*z, rz=-s*x+c*z;
-        point.set(rx+pivot.x,cp*y-sp*rz+pivot.y,sp*y+cp*rz+pivot.z).applyMatrix4(item.inverse);
-        positions.setXYZ(i,point.x,point.y,point.z);
+        const px=rx+pivot.x,py=cp*y-sp*rz+pivot.y,pz=sp*y+cp*rz+pivot.z;
+        const w=1/(e[3]*px+e[7]*py+e[11]*pz+e[15]);
+        output[k]=(e[0]*px+e[4]*py+e[8]*pz+e[12])*w;
+        output[k+1]=(e[1]*px+e[5]*py+e[9]*pz+e[13])*w;
+        output[k+2]=(e[2]*px+e[6]*py+e[10]*pz+e[14])*w;
+        // Breathing translates these vertices; their normal never rotates.
+        // Calculate it once using the original math to retain exact rounding.
+        if(weight===0&&!item.eyeMesh&&item.fixedNormalsReady)continue;
         x=restNormals[k]; y=restNormals[k+1]; z=restNormals[k+2];
         if(item.eyeMesh) {
           const ez = -es*x+ec*z;
@@ -119,10 +142,17 @@ export function createHeadMotion(figure) {
           y = pc*y-ps*ez;
         }
         const nx=c*x+s*z, nz=-s*x+c*z;
-        point.set(nx,cp*y-sp*nz,sp*y+cp*nz).applyMatrix3(item.inverseNormal).normalize();
-        normals.setXYZ(i,point.x,point.y,point.z);
+        const ny=cp*y-sp*nz,normalZ=sp*y+cp*nz;
+        const lx=n[0]*nx+n[3]*ny+n[6]*normalZ;
+        const ly=n[1]*nx+n[4]*ny+n[7]*normalZ;
+        const lz=n[2]*nx+n[5]*ny+n[8]*normalZ;
+        const scale=1/(Math.sqrt(lx*lx+ly*ly+lz*lz)||1);
+        normalOutput[k]=lx*scale;
+        normalOutput[k+1]=ly*scale;
+        normalOutput[k+2]=lz*scale;
       }
       positions.needsUpdate = normals.needsUpdate = true;
+      item.fixedNormalsReady=true;
     }
   }
   return {update};

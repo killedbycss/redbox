@@ -1,4 +1,5 @@
-import {debris,hinge,ease} from './memory-motion.js';
+import {flashes} from './memory-flashes.js';
+import {debris,hinge,ease} from './memory-motion.js?v=20';
 import * as T from '../vendor/three.module.js';
 
 export function orbit(m){
@@ -36,46 +37,99 @@ export function orbit(m){
   mesh.computeVertexNormals();add(mesh);const coils=batch('Stone coils');
   const vertices=coils.geometry.attributes.position;
   const rest=vertices.array.slice();
+  // Around a crossing, both visible edges must agree in screen space.
+  // Ease the wave down at the neck and at the contact with the ground.
+  const weights=new Float32Array(vertices.count);
+  for(let n=0;n<vertices.count;n++){
+    const d=-rest[3*n+2]/m.f;
+    const x=rest[3*n]/d+w*.5-X(0),y=m.horizon-rest[3*n+1]/d-Y(0);
+    const cross=Math.min(Math.hypot(x-805,y-483),Math.hypot((x-880)*.8,y-726),Math.hypot(x-1365,y-622));
+    weights[n]=ease(cross,58,180)*(1-ease(y,775,910));
+  }
   function jaw(outline,z,t,b){solid(outline.map(([x,y])=>[X(x),Y(y)]),z,t,b);}
-  jaw([[868,434],[941,443],[1000,425],[1088,426],[1101,447],[1030,485],[958,513],[886,513]],2.34,139,8);
-  const skull=batch("Crown");
-  jaw([[908,480],[985,484],[1077,575],[1067,586],[965,546],[915,532]],2.35,109,6);
-  const mandible=batch("Mandible");
-  jaw([[960,493],[1059,462],[1040,524],[1071,571]],2.42,30,4);
-  for(let i=0;i<17;i++){
-    const x=1018+i*5,y=478-i*2.15;
-    rod(P(x,y,2.335),P(x-2,y+12,2.34),2.6,.15);
+  jaw([[868,434],[941,433],[1000,417],[1088,420],[1104,442],[1088,453],[1030,479],[958,505],[886,513]],2.34,125,6);
+  const skull=batch('Crown');
+  jaw([[908,480],[970,483],[1048,548],[1084,573],[1067,589],[965,546],[915,532]],2.35,109,5);
+  const mandible=batch('Mandible');
+  // The folded lining follows both jaws at the hinge.
+  const lining=new T.PlaneGeometry(1,1,32,12);
+  const mouth=new T.Mesh(lining,new T.MeshStandardMaterial({color:0x321d1b,side:T.DoubleSide}));
+  mouth.frustumCulled=false;
+  m.scene.add(mouth);
+  const lips=Array.from({length:33},(_,i)=>{
+    const u=i/32;
+    return [point(...P(944+121*u,488-31*u,2.415)),point(...P(944+103*u,493+66*u,2.415))];
+  });
+  const upper=new T.Vector3(),lower=new T.Vector3(),fold=new T.Vector3();
+  function throat(){
+    const v=lining.attributes.position;
+    skull.updateMatrix();mandible.updateMatrix();
+    lips.forEach(([a,b],i)=>{
+      upper.copy(a).applyMatrix4(skull.matrix);lower.copy(b).applyMatrix4(mandible.matrix);
+      for(let j=0;j<=12;j++){
+        fold.lerpVectors(upper,lower,j/12);
+        fold.x-=35*Math.sin(j*Math.PI/12)*i/32;
+        fold.z-=9*Math.cos(i*1.05)+19*Math.sin(j*Math.PI/12);
+        v.setXYZ(j*33+i,fold.x,fold.y,fold.z);
+      }
+    });
+    v.needsUpdate=true;lining.computeVertexNormals();
   }
-  const gums=batch("Upper fangs");
-  for(let i=0;i<11;i++)rod(P(1026+i*4,542+i*3.6,2.34),P(1028+i*4,533+i*3.6,2.34),2,.15);
-  const fangs=batch("Lower fangs");
-  for(let i=0;i<5;i++){
-    rod(P(956+i*17,510+i*5,2.35),P(881+i*26,554+i*3,2.41),10,.2);
-    rod(P(974+i*12,451,2.36),P(913+i*15,423,2.4),10,.2);
+  for(let i=0;i<18;i++){
+    const x=1009+i*5,y=481-i*2.1;
+    rod(P(x,y,2.326),P(x-3,y+11+3*Math.sin(i*2),2.33),2.45,.13);
   }
-  batch('Jaws and teeth');
+  const gums=batch('Upper fangs');
+  for(let i=0;i<12;i++)rod(P(1013+i*5,533+i*3.7,2.33),P(1014+i*5,521+i*3.7,2.33),2.3,.15);
+  const fangs=batch('Lower fangs');
+  gums.material=fangs.material=new T.MeshStandardMaterial({color:0x857566});
   const planet=portrait?[449,519,2.29]:[1150,505,2.29];
-  ball(...planet,55);
-  batch("Planet");
-  const ring=new T.RingGeometry(90,121,160,4);
-  place(ring.rotateX(1.405).rotateZ(.285).scale(2.29,2.29,2.29),point(...planet));
+  const globe=new T.Mesh(new T.SphereGeometry(55*2.29,64,40),null);
+  // Spherical, globe-local sampling keeps the ring out of the albedo.
+  globe.material=new T.ShaderMaterial({
+    uniforms:{map:m.material.uniforms.photo},
+    vertexShader:`varying vec3 N;void main(){N=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 N;uniform sampler2D map;
+      void main(){
+        vec3 n=normalize(N);
+        vec2 at=vec2(1150.,504.)+n.xy*vec2(54.,-54.);
+        // Continue the night side below the equator without projected rings.
+        float latitude=at.y+.27*(at.x-1150.);
+        at.y-=max(0.,latitude-515.)*1.55;
+        vec3 tex=texture2D(map,vec2(at.x/2048.,1.-at.y/1152.)).rgb;
+        tex=mix(tex,vec3(.004,.008,.013),smoothstep(507.,553.,latitude));
+        float rim=pow(1.-max(n.z,0.),2.)*max(dot(n,vec3(-.72,.65,.09)),0.);
+        gl_FragColor=vec4(tex+vec3(.19,.36,.5)*rim,1.);
+        #include <colorspace_fragment>
+      }`
+  });
+  globe.position.copy(point(...planet));
+  m.scene.add(globe);
+  const ring=new T.RingGeometry(94,121,160,4);
+  place(ring.rotateX(-1.405).rotateZ(.285).scale(2.29,2.29,2.29),point(...planet));
   const belt=batch("Planet rings");
-  belt.material=new T.MeshBasicMaterial({color:0x93928f,side:T.DoubleSide});
+  belt.material=new T.MeshStandardMaterial({color:0x3c3534,emissive:0x151419,side:T.DoubleSide,roughness:.93});
+  belt.material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float radius;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n radius=length(position)/2.29;');
+    shader.fragmentShader='varying float radius;\n'+shader.fragmentShader.replace('#include <color_fragment>',
+      '#include <color_fragment>\n diffuseColor.rgb*=.91+.09*sin(radius*.84)+.035*sin(radius*2.2);');
+  };
+  const center=point(...planet);
+  belt.geometry.translate(-center.x,-center.y,-center.z);
+  belt.position.copy(center);
   const outer=new T.Mesh(new T.RingGeometry(126,131,160,1)
-    .rotateX(1.405).rotateZ(.285).scale(2.29,2.29,2.29),belt.material);
-  outer.position.copy(point(...planet));belt.add(outer);
+    .rotateX(-1.405).rotateZ(.285).scale(2.29,2.29,2.29),belt.material);
+  belt.add(outer);
   const moons=[[1297,445,12],[1235,514,7]].map(([x,y,r])=>{
     ball(...P(x,y,2.42),r);
     const moon=batch('Orbiting moon');
-    moon.material=new T.MeshStandardMaterial({color:0xbdbbb7});
+    moon.material=new T.MeshStandardMaterial({color:0x938f88});
     return moon;
   });
   ball(...P(393,672,2.42),8);
-  for(const [x,y,tx,ty] of [[799,381,449,289],[1503,514,1781,547],[1380,282,1258,393]]){
-    rod(P(x,y,2.19),P(tx,ty,2.12),1.6);
-    rod(P(tx,ty,2.12),P(tx+.15*(x-tx),ty+.15*(y-ty),2.13),6,4);
-  }
-  batch('Planet and satellites');
+  batch('Outer moon').material=moons[0].material;
+  const fire=flashes(m,coils,P);
   function edge(x){
     if(portrait)return 944-37*Math.exp(-((x/139)**2))+7*Math.sin(x*.019);
     return 946-111*Math.exp(-((x-111)**2)/183000)+10*Math.sin(x*.012);
@@ -101,11 +155,11 @@ export function orbit(m){
   for(const s of [-1,1])box(x+62*s,y-9,d,18,19,18);
   batch('Listening station');
 
-  const hub=point(...planet),axis=new T.Vector3(0,0,1).applyEuler(new T.Euler(1.405,0,.285,'ZXY'));
+  const hub=point(...planet),axis=new T.Vector3(0,0,1).applyEuler(new T.Euler(-1.405,0,.285,'ZXY'));
   // The rings turn about their own inclined normal. Fragments mark the rotation.
   const xAxis=new T.Vector3(1,0,0);
   const grains=debris(m,115,0xe5ded2,()=>{
-    const phase=random()*Math.PI*2,r=86+random()*44,size=.88+random()**3*4.45;
+    const phase=random()*Math.PI*2,r=86+random()*44,size=.39+random()**3*1.71;
     return (o,t)=>{
       const a=phase+t*.96;
       o.position.set(Math.cos(a)*r,Math.sin(a)*r,0).multiplyScalar(2.29)
@@ -113,9 +167,9 @@ export function orbit(m){
       o.scale.setScalar(size*2.29);
     };
   });
-  let incline=1.405,precession=.285;
-  const dust=debris(m,300,0xb6b3ad,()=>{
-    const phase=random(),speed=.49+random()*.4,r=1.35+random()**4*9,drift=random()*88-44;
+  let incline=-1.405,precession=.285;
+  const dust=debris(m,210,0x77787b,()=>{
+    const phase=random(),speed=.49+random()*.4,r=1.05+random()**4*6,drift=random()*88-44;
     const u=.114+random()*.26;
     const start=spine.getPointAt(u),d=-start.z/m.f;
     return (o,t)=>{
@@ -131,31 +185,32 @@ export function orbit(m){
     };
   });
   const zAxis=new T.Vector3(0,0,1),joint=point(...P(950,487,2.35));
-  const initialRing=new T.Quaternion().setFromEuler(new T.Euler(1.405,0,.285,'ZXY')).invert();
+  const initialRing=new T.Quaternion().setFromEuler(new T.Euler(-1.405,0,.285,'ZXY')).invert();
   const axisRotation=new T.Euler();
-  const mouthPivot=point(...P(950,487,2.35));
+  const axisSpin=new T.Quaternion();
   m.animate=t=>{
     for(let i=0;i<=segments;i++){
       const u=i/segments,phase=17*u-1.4*t;
       const wave=Math.sin(Math.PI*u)**.83;
-      const dy=wave*92*Math.sin(phase),dx=wave*49*Math.cos(phase);
+      const dy=wave*80*Math.sin(phase),dx=wave*49*Math.cos(phase),dz=wave*42*Math.cos(phase);
       for(let j=0;j<=rings;j++){
         const n=i*(rings+1)+j;
-        vertices.setXYZ(n,rest[n*3]+dx,rest[n*3+1]+dy,rest[n*3+2]+wave*52*Math.cos(phase));
+        vertices.setXYZ(n,rest[n*3]+dx*weights[n],rest[n*3+1]+dy*weights[n],rest[n*3+2]+weights[n]*dz);
       }
     }
     vertices.needsUpdate=true;
     const open=ease(t,1.36,5.84)-.22*ease(t,6.51,8.72);
-    joint.copy(mouthPivot);
+
     for(const jaw of [mandible,fangs])hinge(jaw,joint,zAxis,.44-.77*open);
     for(const jaw of [skull,gums])hinge(jaw,joint,zAxis,-.102+.209*open);
     // Axial spin plus slow precession keeps the ring edge visible.
-    incline=1.27+.145*Math.cos(.87*t);
-    precession=.285+.26*Math.sin(t*.77);
+    incline=-1.35-.095*Math.cos(.87*t);
+    precession=.285+.14*Math.sin(t*.77);
     belt.quaternion.setFromEuler(axisRotation.set(incline,0,precession,'ZXY'))
-      .multiply(new T.Quaternion().setFromAxisAngle(zAxis,t*.96)).multiply(initialRing);
-    belt.position.copy(hub).applyQuaternion(belt.quaternion).negate().add(hub);
+      .multiply(axisSpin.setFromAxisAngle(zAxis,t*.96)).multiply(initialRing);
+    throat();
     moons.forEach((moon,i)=>hinge(moon,hub,axis,t*(i?-.75:.45)));
-    grains(t);dust(t);
+    fire(t);grains(t);dust(t);
   };
+  m.animate(0);
 }

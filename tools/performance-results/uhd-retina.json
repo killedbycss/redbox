@@ -1,0 +1,117 @@
+[
+  {
+    "section": 1,
+    "gpu": "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "totalFrames": 39,
+    "windowFrames": 39,
+    "fps": 6.5,
+    "frameP50": 149.9,
+    "frameP95": 366.6,
+    "cpuP95": 14.1,
+    "gpuP95": 62.59,
+    "maxCalls": 107,
+    "maxTriangles": 459258,
+    "geometries": 55,
+    "textures": 5,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 2,
+    "gpu": "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "totalFrames": 21,
+    "windowFrames": 21,
+    "fps": 3.6,
+    "frameP50": 266.7,
+    "frameP95": 600,
+    "cpuP95": 13.8,
+    "gpuP95": 432.75,
+    "maxCalls": 62,
+    "maxTriangles": 905760,
+    "geometries": 61,
+    "textures": 7,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 3,
+    "gpu": "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "totalFrames": 27,
+    "windowFrames": 27,
+    "fps": 4.4,
+    "frameP50": 183.3,
+    "frameP95": 466.6,
+    "cpuP95": 4.2,
+    "gpuP95": 182.95,
+    "maxCalls": 27,
+    "maxTriangles": 306580,
+    "geometries": 455,
+    "textures": 21,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 4,
+    "gpu": "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "totalFrames": 32,
+    "windowFrames": 32,
+    "fps": 5.3,
+    "frameP50": 166.7,
+    "frameP95": 383.4,
+    "cpuP95": 8.8,
+    "gpuP95": 84.31,
+    "maxCalls": 189,
+    "maxTriangles": 503564,
+    "geometries": 514,
+    "textures": 23,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 5,
+    "gpu": "ANGLE (Intel, ANGLE Metal Renderer: Intel(R) UHD Graphics 630, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "totalFrames": 33,
+    "windowFrames": 33,
+    "fps": 5.6,
+    "frameP50": 200,
+    "frameP95": 383.3,
+    "cpuP95": 4.7,
+    "gpuP95": 106.08,
+    "maxCalls": 19,
+    "maxTriangles": 379986,
+    "geometries": 520,
+    "textures": 24,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  }
+]

@@ -1,7 +1,7 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { overflow: hidden; background: #000; }
-#experience { position: relative; width: 100%; height: 100svh; overflow: hidden; }
+body { overflow-x: hidden; overflow-y: auto; background: #000; }
+#experience { position: fixed; inset:0; width: 100%; height: 100svh; height:100dvh; overflow: hidden; }
 #scene { display: block; width: 100%; height: 100%; }
 #replay, #tilt {
   position: absolute;
@@ -26,8 +26,37 @@ body { overflow: hidden; background: #000; }
   #replay, #tilt { transition: none; }
 }
 
-#scene { touch-action: none; }
+#scene { touch-action: pan-y; }
+html[data-opening],html[data-opening] body{overflow:hidden}
+html{overscroll-behavior-x:none}
 
 #route-nav{position:absolute;top:max(18px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:8px;padding:7px;border-radius:28px;background:#1119;backdrop-filter:blur(12px)}
 #route-nav button{width:34px;height:34px;border:1px solid #ffffff50;border-radius:50%;background:#ffffff12;color:white;cursor:pointer;font:14px sans-serif}
-#route-nav button:hover,#route-nav button[aria-current="step"]{background:white;color:#111}
+#route-nav button:not(:disabled):hover,#route-nav button[aria-current="step"]{background:white;color:#111}
+#route-nav button:disabled{opacity:.35;cursor:default}
+
+#hand-camera {
+  position:absolute; z-index:3; right:max(24px,env(safe-area-inset-right));
+  bottom:calc(max(24px,env(safe-area-inset-bottom)) + 56px);
+  display:grid; place-items:center; width:46px; height:46px;
+  border:1px solid #999; border-radius:50%; background:#ffffffcf; color:#222; cursor:pointer;
+}
+#hand-camera[aria-pressed=true]{color:white;background:#982420;border-color:#fff7}
+#hand-hint {
+  position:absolute; right:82px; bottom:calc(max(24px,env(safe-area-inset-bottom)) + 61px);
+  max-width:calc(100% - 100px); padding:10px 15px; border-radius:20px;
+  background:#161616de; color:white; font:13px/1.25 system-ui,sans-serif; pointer-events:none;
+}
+
+#pixel-wave{position:fixed;inset:0;background:#000;pointer-events:none;z-index:1}
+#pixel-wave span{background:#fff;position:absolute;display:grid;place-items:center;animation:pixel-in .245s ease-in-out both}
+#pixel-wave svg{width:39.32%;fill:#000}
+#pixel-wave .hero{background:red}
+#pixel-wave .hero svg{width:45.3%;fill:white}
+@keyframes pixel-in{from{transform:scale(0)}to{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#pixel-wave{display:none}}
+#route-nav,#replay,#tilt,#hand-hint{z-index:2}
+
+/* Only on a cold jump. Scroll events still reach the story under the fade. */
+#experience::after{content:"";position:absolute;inset:0;background:black;opacity:0;pointer-events:none;transition:opacity .22s}
+#experience.priming::after{opacity:1}

@@ -1,27 +1,29 @@
-import {createRoomIntro} from './room-intro.js?v=20261214-room-9';
-import { createStory, smooth } from './story.js?v=room-5';
+import {liveHand} from './live-hand.js';
+import {handCamera} from './hand-camera.js?v=night-2';
+import {createRoomIntro} from './room-intro.js?v=night-2';
+import { smooth } from './story.js?v=room-5';
+import {createLandingTimeline} from './landing-timeline.js?v=night-2';
 import { createGestures } from './gestures.js';
-import { createHeadMotion } from './head-motion.js?v=18';
-import { createFacets } from './facets.js?v=18';
+import { createHeadMotion } from './head-motion.js?v=20';
+import { createFacets } from './facets.js?v=night-2';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import { RoundedBoxGeometry } from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import { createAcrylic, textureClay } from './materials.js?v=18';
+import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js';
+import { createAcrylic, textureClay } from './materials.js?v=night-2';
 import { createMotion } from './motion.js';
 const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 
 const root = document.querySelector('#experience');
 const canvas = document.querySelector('#scene');
 let opening = 0;
-const story = createStory();
-let storyState = story.step(0,false);
+let galleryRequested=false;
+let storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};
 let gestures;
 const faceAngle = -.227;
-let finaleCover = 1;
 const transmittedShadow = {value: 0};
 const replay = document.querySelector('#replay');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -29,24 +31,31 @@ renderer.setClearColor(0x000000, 0);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
+if(new URLSearchParams(location.search).get('perf')==='1'){
+  (await import('./performance.js?v=scroll-story-2')).monitor(renderer);
+}
 
-// Temporary scene isolation. Set false to restore the full sequence.
-const ROOM_ONLY = false;
-// Temporary direct entry; the complete route is preserved below.
-let SEATED_ONLY = false;
+// Section 3 remains archived and can be restored without deleting its scene.
+const ROOM_INTRO_ENABLED=false;
+const timeline=createLandingTimeline(ROOM_INTRO_ENABLED);
 let selectedSection=1;
-let screenRoute=0,screenRouteTarget=0,screenRouteTime=0;
-let deliveryAnimation;
-const DELIVERY_TRIGGER=1;
-const DELIVERY_END=1.60;
-const DELIVERY_DURATION=14500;
-const HAND_RELEASE_DELAY=7600;
-const HAND_RELEASE_DURATION=6200;
-const SCROLL_DISTANCE=18000;
-const SCROLL_LEAD=.10;
+let pendingSection;
+let displayedPosition=window.scrollY;
+let activeMode;
+const scrollTrack=document.createElement('div');
+scrollTrack.id='scroll-track';scrollTrack.setAttribute('aria-hidden','true');
+scrollTrack.style.height=`${window.innerHeight+timeline.length}px`;
+document.body.append(scrollTrack);
+history.scrollRestoration='manual';
+let loading=true,loadTime=0,auto,arriving=false,touchStart=-Infinity;
+const orbitPart=timeline.parts.find(p=>p.name==='orbit');
+const finalPart=timeline.parts.find(p=>p.name==='finale');
+const seatedAt=seconds=>timeline.anchors[4]+seconds*100;
+const atMemory=i=>seatedAt(29+i*8);
+const deliveryPart=timeline.parts.find(p=>p.name==='delivery');
+const seatedOptions={scrub:true,shortWalk:true};
 
-let introStart;
-
+const wave=document.querySelector('#pixel-wave');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(20.3, 1, .1, 100);
 scene.add(new THREE.HemisphereLight(0xf7eeea, 0x91878a, .98));
@@ -79,10 +88,21 @@ function portraitLights(){
   }
   return group;
 }
-const roomIntro=createRoomIntro(renderer,portraitLights);
-const pivot = new THREE.Vector3(-.15, 2.706, -.028);
-const cubeSize = 1.17;
-const cubeHeight = 1.25;
+const roomIntro=createRoomIntro(renderer,portraitLights,ROOM_INTRO_ENABLED);
+const pivot = headCenter.clone();
+const studioMode=new URLSearchParams(location.search).get('portraits')==='studio';
+const restRotation=new THREE.Quaternion(),turnAxis=new THREE.Vector3(0,1,0);
+function poseStudio(orbit){
+  // The camera and ring retain their full trajectories. Let the whole sitter
+  // turn between panes so that head, neck and shoulders share one pivot.
+  const angle=-2*Math.PI*orbit+.43*Math.sin(3*Math.PI*orbit);
+  sculpture.quaternion.setFromAxisAngle(turnAxis,angle);
+  sculpture.position.copy(pivot).applyQuaternion(sculpture.quaternion).negate().add(pivot);
+  sculpture.quaternion.multiply(restRotation);
+  facets.pose(angle);
+}
+const cubeSize = boxWidth;
+const cubeHeight = boxHeight;
 const tileY = pivot.y + cubeHeight / 2;
 const innerLight = new THREE.PointLight(0xff301d, 0, .97, 2);
 innerLight.position.copy(pivot).add(new THREE.Vector3(.51, .47, .29));
@@ -92,7 +112,7 @@ const backdrop = new THREE.WebGLRenderTarget(1, 1, {
   samples: 0,
 });
 const ruby = createAcrylic(backdrop.texture);
-const cube = new THREE.Mesh(new RoundedBoxGeometry(cubeSize, cubeHeight, cubeSize, 4, .015), ruby);
+const cube = new THREE.Mesh(boxGeometry(), ruby);
 cube.position.copy(pivot);
 scene.add(cube);
 const figureImage = new THREE.WebGLRenderTarget(1, 1, {
@@ -101,7 +121,7 @@ const figureImage = new THREE.WebGLRenderTarget(1, 1, {
 
 let eyeHeight = pivot.y;
 const openingTips = [];
-const facets = createFacets(pivot, cubeSize, cubeHeight, ruby, figureImage.texture);
+const facets = createFacets(pivot, cubeSize, cubeHeight, ruby, figureImage.texture, faceAngle);
 
 scene.add(facets.group);
 const cubeVertices = cube.geometry.getAttribute('position');
@@ -109,7 +129,6 @@ const projected = new THREE.Vector3();
 const screenTransform = new THREE.Matrix4();
 let sculpture;
 let headMotion;
-let portraitStart = 0;
 let shadowPrepared = false;
 
 const rows = 5;
@@ -196,13 +215,13 @@ const joinEnd = joinStart + 670;
 const flightStart = joinEnd + 310;
 const flightDuration = 2950;
 const flightEnd = flightStart + flightDuration;
-let animationStart = 0;
 let frame = 0;
 let motionTime = 0;
-let lastTime = 0;
 let ready = false;
 
-const motion = createMotion(canvas, document.querySelector('#tilt'), requestSway);
+const motion = createMotion(canvas, document.querySelector('#tilt'), ()=>{
+  if(activeMode==='portrait')requestSway();
+});
 
 function centerCubeSilhouette() {
   camera.projectionMatrix.elements[8] = 0;
@@ -226,7 +245,7 @@ function sizeAndCamera(progress) {
   const cameraResponse = 1-smooth(storyState.unfolding/.12);
   const elevation = lerp(Math.PI / 2 - .0001, .1914*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
   const azimuth = THREE.MathUtils.lerp(.6252,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
-    + .025*motion.current.x*cameraResponse;
+    - 2*Math.PI*facets.orbitPosition(storyState.orbit) + .025*motion.current.x*cameraResponse;
   const startRadius = overheadDistance + cubeHeight / 2;
   const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   // Keep the original three-quarter portrait. On narrow screens allow room for both hands.
@@ -252,13 +271,6 @@ function sizeAndCamera(progress) {
   centerCubeSilhouette();
   if (descent > 0) camera.projectionMatrix.elements[8] *= 1-descent;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-  // Scale a face-on rectangle until every screen corner lies behind it.
-  const finalDistance = radius-2.34;
-  const screenHeight = 2*finalDistance*Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-  finaleCover = 1.2*Math.max(screenHeight/cubeHeight,screenHeight*camera.aspect/cubeSize);
-  if(storyState.unfolding===1 && facets.prepareOrbit(camera,faceAngle,storyState.orbit)) {
-    sizeAndCamera(progress);
-  }
 }
 
 function render(glass) {
@@ -273,29 +285,36 @@ function render(glass) {
     const hasPaper = tileGroup.visible;
     facets.group.visible = false;
     tileGroup.visible = cube.visible = false;
-    renderer.setRenderTarget(backdrop);
-    renderer.setClearColor(0xffffff, 1);
-    renderer.render(scene, camera);
+    if(opening<.82){
+      renderer.setRenderTarget(backdrop);
+      renderer.setClearColor(0xffffff, 1);
+      renderer.render(scene, camera);
+    }
     if (opening > .30) {
-      // Render the entire figure with the main camera and projection.
+      // In the closed ring every lens is inside a band around the eyes.
+      // Preserve the exact multisampled projection, shading only that band.
+      if(opening===1){
+        const h=figureImage.height;
+        figureImage.scissor.set(0,Math.floor(.25*h),figureImage.width,Math.ceil(.50*h)+1);
+        figureImage.scissorTest=true;
+      }
       renderer.setRenderTarget(figureImage);
       renderer.setClearColor(0x000000, 0);
       renderer.render(scene, camera);
+      figureImage.scissorTest=false;
     }
     renderer.setRenderTarget(null);
     renderer.setClearColor(0x000000, 0);
     tileGroup.visible = hasPaper;
     cube.visible = opening === 0;
-    facets.draw(storyState,faceAngle,finaleCover,camera);
-  }
-  if(storyState.phase === 'complete') {
-    root.style.backgroundColor = '#000';
+    facets.draw(storyState,camera,renderer);
   }
   renderer.render(scene, camera);
   root.dataset.phase = storyState.phase;
 }
 
 function draw(time) {
+  facets.group.visible=false;
   const joined = ease((time - joinStart) / (joinEnd - joinStart));
   const edgeFill = ease((time - joinStart - 235) / (joinEnd - joinStart - 235));
   const channel = Math.round(edgeFill * 255);
@@ -331,190 +350,269 @@ function draw(time) {
   render(ruby.uniforms.glass.value);
 }
 
-function scrub(delta) {
-  if(SEATED_ONLY && ready){
-    if(performance.now()-introStart<50000)return;
-    // Once the camera move starts, its clock also drives the release of the box.
-    if(deliveryAnimation)return;
-    const requested=screenRouteTarget+delta/SCROLL_DISTANCE;
-    // Bound trackpad inertia so a flick cannot queue several scenes ahead.
-    screenRouteTarget=THREE.MathUtils.clamp(requested,Math.max(0,screenRoute-SCROLL_LEAD),Math.min(DELIVERY_TRIGGER,screenRoute+SCROLL_LEAD));
-    return;
+function context(){
+  if(!ready||loading)return '';
+  const s=timeline.sample(auto?.to??displayedPosition);
+  if(s.name==='unfolding')return 'unfold';
+  if(s.name==='delivery'&&s.progress>=.755&&s.progress<.945&&touchStart===-Infinity)return 'box';
+  if(s.name==='orbit')return s.progress>.975?'snap':'orbit';
+  if(s.name==='finale')return 'snap';
+  if(s.name==='seated'){
+    if(s.seconds<8)return 'scroll';
+    if(s.seconds<21)return 'clap';
+    if(s.seconds<52)return 'memory';
   }
-  if (!ready || lastTime !== flightEnd) return;
-  story.scroll(delta,performance.now());
+  return s.position>=timeline.length?'':'scroll';
+}
+handCamera(command,()=>{
+  touchStart=-Infinity;
+  seatedOptions.mirror?.reset();
+  requestSway();
+},context,(hands,now)=>{
+  if(seatedOptions.mirror?.sample(hands,now))requestSway();
+});
+function go(to,duration=680){
+  if(!auto)motionTime=performance.now();
+  const end=Math.round(THREE.MathUtils.clamp(to,0,timeline.length));
+  auto={from:displayedPosition,to:end,last:performance.now(),elapsed:0,duration:reduced.matches?1:duration};
   requestSway();
 }
-canvas.addEventListener('wheel', event => {
-  if (event.ctrlKey || (!SEATED_ONLY && lastTime !== flightEnd)) return;
-  event.preventDefault();
-  scrub(event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientHeight : 1));
-}, {passive:false});
-let touchY;
-canvas.addEventListener('touchstart', event => { touchY = event.touches[0].clientY; }, {passive:true});
-canvas.addEventListener('touchmove', event => {
-  if (event.touches.length !== 1) return;
-  const y = event.touches[0].clientY;
-  scrub((touchY-y)*2);
-  touchY = y;
-}, {passive:true});
-window.addEventListener('keydown', event => {
-  const step = {ArrowDown:80, ArrowUp:-80, PageDown:500, PageUp:-500}[event.key];
-  if (step && lastTime === flightEnd) { event.preventDefault(); scrub(step); }
-});
-
-function requestSway() {
-  if (!frame && lastTime === flightEnd) {
-    motionTime = performance.now();
-    frame = requestAnimationFrame(sway);
-  }
+function seat(){
+  arriving=true;
+  go(finalPart.end,Math.max(50,(finalPart.end-displayedPosition)*1.5));
 }
+function horizontal(dir){
+  if(loading||arriving)return false;
+  const pos=auto?.to??displayedPosition;
+  const s=timeline.sample(pos);
+  if(s.name==='unfolding'){
+    go(dir>0?orbitPart.start:0,1550);return true;
+  }
+  if(s.name==='orbit'||s.name==='finale'){
+    const step=(orbitPart.end-orbitPart.start)/7;
+    const slot=Math.round((pos-orbitPart.start)/step);
+    if(slot>=7&&dir>0){seat();return true;}
+    go(orbitPart.start+THREE.MathUtils.clamp(slot+dir,0,7)*step,760);
+    return true;
+  }
+  if(s.name==='seated'&&s.seconds>=19&&s.seconds<53){
+    const index=s.seconds<26.5?(dir>0?-1:0):Math.min(2,Math.floor((s.seconds-26.5)/8));
+    go(atMemory((index+dir+3)%3),dir>0&&index<2?1500:1200);
+    return true;
+  }
+  return false;
+}
+function command(action){
+  const stage=context();
+  if(!stage||arriving)return false;
+  if(action==='spread'&&stage==='unfold'){go(orbitPart.start,1250);return true;}
+  if(action==='next'||action==='previous'){
+    const handled=horizontal(action==='next'?1:-1);
+    if(handled&&auto){
+      auto.palm=action==='next'?1:-1;
+      if(stage==='memory'&&!reduced.matches)auto.duration=1250;
+    }
+    return handled;
+  }
+  if(action==='touch'&&stage==='box'){touchStart=performance.now();go(deliveryPart.end,1700);return true;}
+  if(action==='snap'&&['orbit','snap'].includes(stage)){
+    if(displayedPosition<orbitPart.end-5){arriving=true;go(orbitPart.end,1050);}
+    else seat();
+    return true;
+  }
+  if(action==='clap'&&stage==='clap'){
+    go(seatedAt(23),Math.max(1400,(seatedAt(23)-displayedPosition)*2.2));return true;
+  }
+  if(action!=='up')return false;
+  const position=auto?.to??displayedPosition;
+  const s=timeline.sample(position);
+  if(stage==='snap')seat();
+  else if(s.name==='unfolding')go(orbitPart.start,1250);
+  else if(stage==='orbit')return horizontal(1);
+  else if(s.name==='seated'&&s.seconds<8)go(seatedAt(8),1900);
+  else if(stage==="clap")go(position>=seatedAt(19)?seatedAt(23):Math.min(seatedAt(19.3),position+420),900);
+  else if(stage==='memory'&&s.seconds<26)go(atMemory(0),1450);
+  else if(s.name==='delivery'&&s.progress<.755)go(deliveryPart.start+1540,2100);
+  else if(stage==='box')return command('touch');
+  else if(s.name==='delivery')go(deliveryPart.end,600);
+  else go(Math.min(deliveryPart.start+1540,position+(s.name==='seated'?800:500)),900);
+  return true;
+}
+let lastWheel=-Infinity,wheelX=0,consumed=false;
+window.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey||loading)return;
+  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)*1.15){
+    e.preventDefault();
+    if(e.timeStamp-lastWheel>160){wheelX=0;consumed=false;}
+    lastWheel=e.timeStamp;
+    wheelX+=e.deltaX*(e.deltaMode===1?16:1);
+    if(!consumed&&Math.abs(wheelX)>32)consumed=horizontal(Math.sign(wheelX));
+  }else if(consumed&&e.timeStamp-lastWheel<145&&Math.abs(e.deltaY)<8){
+    e.preventDefault();
+  }else if(arriving&&e.deltaY>0){
+    e.preventDefault();
+    if(auto)auto.elapsed+=Math.min(300,e.deltaY*2.8);
+  }
+  else if(Math.abs(e.deltaY)>2&&e.timeStamp-lastWheel>160){auto=null;arriving=false;}
+},{passive:false});
+let swipe;
+canvas.addEventListener('touchstart',e=>{
+  swipe=e.touches.length===1?e.touches[0]:null;
+},{passive:true});
+canvas.addEventListener('touchend',e=>{
+  if(!swipe)return;
+  const x=swipe.clientX-e.changedTouches[0].clientX,y=swipe.clientY-e.changedTouches[0].clientY;
+  if(Math.abs(x)>Math.max(44,1.5*Math.abs(y)))horizontal(Math.sign(x));
+  swipe=null;
+},{passive:true});
+window.addEventListener('touchmove',()=>{auto=null;arriving=false;},{passive:true});
+window.addEventListener('scroll',requestSway,{passive:true});
+function requestSway(){if(!frame)frame=requestAnimationFrame(animateLanding);}
 
-function updateCharacter(seconds) {
+function updateCharacter(seconds){
   headMotion.update(seconds,!reduced.matches,storyState,motion.current);
   gestures.update(storyState);
-  const takeoffLead = .65;
-  const takeoffTime = seconds - flightDuration / 1000 + takeoffLead;
-  const takeoff = smooth(takeoffTime / 1.8);
-  const lift = reduced.matches ? 0 : .46 * takeoff * (1 - smooth(storyState.unfolding / .8));
-  sculpture.position.y=lift;
-  cube.position.y=pivot.y+lift;
-  facets.group.position.y=pivot.y+lift;
-}
-
-function sway(now) {
-  const elapsed = now - motionTime;
-  const moving = motion.step(elapsed);
-  storyState = story.step(now,reduced.matches);
-  if(storyState.phase==='complete') {
-    if(introStart===undefined) {
-      markSection(3);
-      roomIntro.begin(camera);
-      gestures.update(storyState);
-      introStart=now;
-    }
-    motionTime=now;
-    motion.setCameraEnabled(true);
-    if(now-introStart>=19500){SEATED_ONLY=true;markSection(4);introStart=now-(now-introStart-19500);frame=requestAnimationFrame(tick);return;}
-    roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight,motion.current);
-    replay.disabled=false;
-    frame=requestAnimationFrame(sway);
-    return;
+  const mirrorWeight=(.31+.69*smooth(storyState.unfolding))*(1-smooth(storyState.finale/.09));
+  seatedOptions.mirror?.apply(mirrorWeight);
+  if(auto?.palm&&storyState.phase==='orbit'){
+    // One restrained, reversible response, independent of tracking jitter.
+    const weight=Math.sin(Math.PI*auto.elapsed/auto.duration)**2;
+    const side=auto.palm>0?'L':'R';
+    sculpture.getObjectByName('upperarm01'+side).rotateX(-.115*weight);
+    sculpture.getObjectByName('lowerarm01'+side).rotateX(-.21*weight);
+    sculpture.getObjectByName('wrist'+side).rotateZ(.12*weight*auto.palm);
   }
-  if(selectedSection===1 && storyState.phase==='unfolding')markSection(2);
-  opening = storyState.unfolding;
-  motion.setCameraEnabled(storyState.phase==='waiting');
-  motionTime = now;
-  updateCharacter(Math.max(0,(now-portraitStart)/1000));
-  renderer.shadowMap.needsUpdate = true;
-  sizeAndCamera(1);
-  render(1);
-  const active = !reduced.matches || moving || ['unfolding','finale'].includes(storyState.phase);
-  frame = active ? requestAnimationFrame(sway) : 0;
+  const takeoffTime=seconds-flightDuration/1000+.65;
+  const takeoff=smooth(takeoffTime/1.8);
+  const lift=reduced.matches?0:.46*takeoff*(1-smooth(storyState.unfolding/.8));
+  if(studioMode)poseStudio(storyState.orbit);
+  sculpture.position.y=lift;cube.position.y=pivot.y+lift;facets.group.position.y=pivot.y+lift;
 }
-
-function finish() {
-  frame = 0;
+function canonicalPortrait(){
+  roomIntro.reset(sculpture);scene.add(sculpture);sculpture.visible=true;
+  if(studioMode)poseStudio(0);
+  sculpture.position.y=0;headMotion.update(0,false);
+  transmittedShadow.value=0;innerLight.intensity=0;
+  cube.position.copy(pivot);cube.scale.setScalar(1);
+  storyState={phase:'complete',unfolding:1,orbit:1,finale:1};
+  opening=1;gestures.update(storyState);
+  tileGroup.visible=redProfile.visible=cube.visible=facets.group.visible=false;
+  facets.group.position.y=pivot.y;sizeAndCamera(1);
+}
+function animateLanding(now){
+  frame=0;
+  const elapsed=motionTime?Math.max(0,now-motionTime):16;
+  const delta=Math.min(250,elapsed);
+  motionTime=now;
+  if(!ready)return;
+  if(wave?.isConnected){
+    if(loading&&!reduced.matches&&now-wave.start<joinStart){
+      requestSway();return;
+    }
+    if(loading)loadTime=joinStart;
+    wave.done();
+  }
+  if(loading){
+    if(window.scrollY)window.scrollTo({top:0,behavior:'instant'});
+    if(!activeMode){canonicalPortrait();activeMode='portrait';motion.begin();}
+    loadTime=reduced.matches?flightEnd:Math.min(flightEnd,loadTime+delta);
+    storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};opening=0;
+    gestures.update(storyState);
+    draw(loadTime);
+    root.dataset.phase='pixels';
+    if(loadTime===flightEnd){
+      motion.finish();loading=false;document.documentElement.removeAttribute('data-opening');
+      if(pendingSection){selectSection(pendingSection);pendingSection=undefined;}
+    }
+    requestSway();return;
+  }
+  const moving=motion.step(delta);
+  let target=Math.max(0,Math.min(timeline.length,window.scrollY));
+  if(!auto&&!reduced.matches&&displayedPosition>=orbitPart.start&&displayedPosition<=finalPart.start+6&&target>finalPart.start+6&&target<seatedAt(8)){
+    seat();
+  }
+  if(!auto&&!reduced.matches&&displayedPosition>=seatedAt(57)&&displayedPosition<=timeline.anchors[5]+5&&target>timeline.anchors[5]+5&&target<timeline.anchors[5]+700){
+    go(timeline.anchors[5]+700,1150);
+  }
+  // A cold jump can beat the idle warmup. Give the GPU a bounded
+  // dissolve while the browser still accepts a newer scroll destination.
+  const cold=!reduced.matches&&!roomReady&&(auto?.to??target)>=timeline.anchors[4];
+  if(cold){
+    coldStart??=now;
+    if(now-coldStart<560){
+      if(auto)auto.last=now;
+      root.classList.add('priming');
+      if(!preparingRoom)queueWarmup(4);
+      if(kickWarmup)setTimeout(kickWarmup,0);
+      requestSway();return;
+    }
+  }else coldStart=undefined;
+  root.classList.remove('priming');
+  if(auto){
+    auto.elapsed+=Math.max(0,now-auto.last);
+    auto.last=now;
+    const f=Math.min(1,auto.elapsed/auto.duration);
+    displayedPosition=target=lerp(auto.from,auto.to,arriving&&auto.to===seatedAt(8)?f:smooth(f));
+    window.scrollTo({top:target,behavior:'instant'});
+    if(f>=1){
+      auto=null;
+      if(arriving&&target===orbitPart.end)seat();
+      else if(arriving&&target===finalPart.end)go(seatedAt(8),7200);
+      else arriving=false;
+    }
+  }else{
+    displayedPosition=reduced.matches||Math.abs(target-displayedPosition)>950?target:lerp(displayedPosition,target,1-Math.exp(-delta/110));
+    if(Math.abs(target-displayedPosition)<.15)displayedPosition=target;
+  }
+  const state=timeline.sample(displayedPosition);
+  if(state.name!=='delivery'||state.progress<.42)touchStart=-Infinity;
+  if(state.section!==selectedSection)markSection(state.section);
+  if(!preparingRoom)queueWarmup(state.section);
   root.classList.add('finished');
-  replay.disabled = reduced.matches;
-  motion.finish();
-  story.reset(performance.now());
-  if (!reduced.matches) requestSway();
-}
+  replay.disabled=false;
 
-function tick(now) {
-  if(SEATED_ONLY){
-    if(ready){
-      introStart ??= now;
-      if(screenRoute>=.66 && selectedSection!==5)markSection(5);
-      // Loading a texture, compiling a shader or returning from a hidden
-      // tab must not advance past the action before it has been displayed.
-      if(screenRouteTime){
-        const missed=Math.max(0,now-screenRouteTime-100);
-        introStart+=missed;
-        if(deliveryAnimation)deliveryAnimation.start+=missed;
-      }
-      const routeDelta=screenRouteTime?Math.min(now-screenRouteTime,50):16;
-      screenRouteTime=now;
-      if(!deliveryAnimation){
-        const easedStep=(screenRouteTarget-screenRoute)*(1-Math.exp(-routeDelta/500));
-        const maxSpeed=THREE.MathUtils.lerp(.035,.058,smooth((screenRoute-.14)/.08));
-        const maxStep=maxSpeed*routeDelta/1000;
-        screenRoute+=THREE.MathUtils.clamp(easedStep,-maxStep,maxStep);
-        if(Math.abs(screenRouteTarget-screenRoute)<.0001)screenRoute=screenRouteTarget;
-        if(screenRouteTarget>=DELIVERY_TRIGGER && screenRoute>=DELIVERY_TRIGGER-.001){
-          deliveryAnimation={start:now,from:screenRoute};
-        }
-      }
-      if(deliveryAnimation){
-        const progress=Math.min(1,(now-deliveryAnimation.start)/DELIVERY_DURATION);
-        screenRoute=THREE.MathUtils.lerp(deliveryAnimation.from,DELIVERY_END,progress);
-        screenRouteTarget=screenRoute;
-      }
-      const release=deliveryAnimation?THREE.MathUtils.clamp((now-deliveryAnimation.start-HAND_RELEASE_DELAY)/HAND_RELEASE_DURATION,0,1):0;
-      roomIntro.showSeated(now-introStart,sculpture,camera,root.clientWidth/root.clientHeight,screenRoute,release);
-      replay.disabled=false;
+  if(state.mode!==activeMode){
+    if(state.mode==='seated'){
+      figureImage.dispose();
+      backdrop.dispose();
     }
-    frame=requestAnimationFrame(tick);
-    return;
+    canonicalPortrait();
+    activeMode=state.mode;
+    if(activeMode==='intro')roomIntro.begin(camera);
+    motion.finish();
   }
-  if(ROOM_ONLY) {
-    if(ready) {
-      introStart ??= now;
-      gestures?.update({unfolding:1,finale:0});
-      roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight);
-      replay.disabled=false;
+  if(state.mode==='portrait'){
+    if(sculpture.parent!==scene)scene.add(sculpture);
+    root.style.backgroundColor='#fff';
+    storyState=state.story;opening=storyState.unfolding;
+    ruby.uniforms.glass.value=1;
+    tileGroup.visible=redProfile.visible=false;
+    cube.scale.setScalar(1);cube.visible=opening===0;sculpture.visible=true;
+    if(!galleryRequested){
+      galleryRequested=true;
+      requestAnimationFrame(()=>facets.preload(()=>{if(activeMode==="portrait"&&opening>0)requestSway();}));
     }
-    frame=requestAnimationFrame(tick);
-    return;
+    updateCharacter(flightDuration/1000+(displayedPosition-timeline.anchors[2])/600);
+    renderer.shadowMap.needsUpdate=true;sizeAndCamera(1);render(1);
+    motion.setCameraEnabled(state.position<1);
+  }else if(state.mode==='intro'){
+    root.style.backgroundColor='#fff';
+    roomIntro.render(state.introTime,sculpture,camera.aspect,motion.current);
+  }else{
+    root.style.backgroundColor='#000';motion.setCameraEnabled(false);
+    roomIntro.showSeated((state.seconds-8)*1000,sculpture,camera,root.clientWidth/root.clientHeight,state.route,state.release,seatedOptions);
   }
-  // Hold on the assembled grid if the figure is still being prepared.
-  const elapsed = now-animationStart;
-  if (!ready && elapsed>joinEnd) animationStart = now-joinEnd;
-  portraitStart = animationStart+flightStart;
-  lastTime = Math.min(now-animationStart,flightEnd);
-  draw(lastTime);
-  if (lastTime < flightEnd) frame = requestAnimationFrame(tick);
-  else finish();
+  root.dataset.phase=state.name;root.dataset.section=String(state.section);
+  root.dataset.scrollProgress=(displayedPosition/timeline.length).toFixed(4);
+  if(auto||displayedPosition!==target||(moving&&state.mode==='portrait'))requestSway();
+  else window.redboxPerf?.idle?.();
 }
+const previousLoad=THREE.DefaultLoadingManager.onLoad;
+THREE.DefaultLoadingManager.onLoad=(...args)=>{previousLoad?.(...args);requestSway();};
 
-function play() {
-  SEATED_ONLY=false;selectedSection=1;
-  screenRoute=screenRouteTarget=0;screenRouteTime=0;deliveryAnimation=undefined;
-  if(sculpture) roomIntro.reset(sculpture);
-  introStart=undefined;
-  if (sculpture) sculpture.position.y=0;
-  facets.group.position.y=pivot.y;
-  if (headMotion) headMotion.update(0,false);
-  story.reset(performance.now());
-  storyState = story.step(performance.now(),reduced.matches);
-  opening = 0;
-  gestures?.update(storyState);
-  facets.group.visible = false;
-  if (frame) cancelAnimationFrame(frame);
-  root.classList.remove('finished');
-  replay.disabled = true;
-  motion.begin();
-  if (ROOM_ONLY || SEATED_ONLY) {
-    lastTime=0;
-    frame=requestAnimationFrame(tick);
-    return;
-  }
-  if (ready && reduced.matches) {
-    portraitStart=performance.now();
-    lastTime = flightEnd;
-    draw(lastTime);
-    finish();
-    return;
-  }
-  animationStart = performance.now();
-  portraitStart=animationStart+flightStart;
-  lastTime = 0;
-  draw(lastTime);
-  frame = requestAnimationFrame(tick);
-}
 
 function resize() {
+  scrollTrack.style.height=`${window.innerHeight+timeline.length}px`;
   const width = root.clientWidth;
   const height = root.clientHeight;
   if (!width || !height) return;
@@ -525,103 +623,70 @@ function resize() {
   const resolution = renderer.getDrawingBufferSize(ruby.uniforms.resolution.value);
   figureImage.setSize(resolution.x, resolution.y);
   backdrop.setSize(Math.max(1, Math.round(resolution.x * .72)), Math.max(1, Math.round(resolution.y * .72)));
-  if (ready && !ROOM_ONLY && !SEATED_ONLY) {
-    if(lastTime===flightEnd) { sizeAndCamera(1); render(1); }
-    else draw(lastTime);
+  if(ready){
+    if(activeMode==='intro'||activeMode==='seated')roomIntro.reframe(camera);
+    requestSway();
   }
 }
 window.addEventListener('resize', resize);
 resize();
 replay.addEventListener('click',()=>selectSection(1));
-reduced.addEventListener('change', () => {
-  if (ready && reduced.matches) play();
-  if (!reduced.matches && lastTime === flightEnd) replay.disabled = false;
-});
+reduced.addEventListener('change',requestSway);
 
-let warmRevision=0;
-const warmCache=new Map();
+let preparingRoom,coldStart,roomReady=false,kickWarmup;
 function queueWarmup(active){
- const revision=++warmRevision;
- const order=[active,active+1,active-1,...[1,2,3,4,5].sort((a,b)=>Math.abs(a-active)-Math.abs(b-active))].filter((n,i,a)=>n>=1&&n<=5&&a.indexOf(n)===i);
- (async()=>{for(const section of order){await new Promise(resolve=>(globalThis.requestIdleCallback??(fn=>setTimeout(fn,80)))(resolve,{timeout:1500}));if(revision!==warmRevision)return;const key=section<=3?'portrait':section;if(!warmCache.has(key))warmCache.set(key,section<=3?renderer.compileAsync(scene,camera):roomIntro.preload(section));try{await warmCache.get(key);}catch(error){warmCache.delete(key);console.warn('Background preparation will retry',error);}}})();
+  if(active<2||preparingRoom)return;
+  // Leave the first portrait frame and the loading wave free of set construction.
+  const prepare=kickWarmup=()=>{
+    if(kickWarmup!==prepare)return;
+    kickWarmup=undefined;
+    if(loading){preparingRoom=null;return;}
+    preparingRoom=roomIntro.preload(4).then(()=>{roomReady=true;}).catch(error=>{
+      preparingRoom=null;console.warn('Room preparation failed',error);
+    });
+  };
+  preparingRoom=true;
+  if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:1100});
+  else setTimeout(prepare,150);
 }
 
 const routeNav=document.createElement('nav');routeNav.id='route-nav';routeNav.setAttribute('aria-label','Разделы истории');root.append(routeNav);
 const sectionNames=['Загрузка','Грани в круг','После щелчка','Комната с креслом','Белая комната'];
-let changeId=0, pendingSection, curtain;
 function markSection(section){
   selectedSection=section;
   for(const button of routeNav.children)
     button.setAttribute('aria-current',Number(button.dataset.section)===section?'step':'false');
 }
-function enterSection(section,offset=0){
-  if(frame)cancelAnimationFrame(frame);
-  frame=0;
-  roomIntro.reset(sculpture);
-  SEATED_ONLY=false;
-  screenRoute=screenRouteTarget=screenRouteTime=0;
-  deliveryAnimation=introStart=undefined;
-  markSection(section);
-  queueWarmup(section);
-  if(section===1){play();return;}
-  root.classList.add('finished');
-  replay.disabled=false;
-  motion.finish();
-  const now=performance.now();
-  lastTime=flightEnd;
-  portraitStart=now-flightDuration;
-  tileGroup.visible=redProfile.visible=cube.visible=false;
-  sculpture.visible=true;
-  sculpture.position.y=0;
-  headMotion.update(0,false);
-  story.reset(now);
-  if(section===2)story.scroll(1,now);
-  else story.complete(now);
-  storyState=story.step(now,reduced.matches);
-  opening=storyState.unfolding;
-  gestures.update(storyState);
-  motionTime=now;
-  if(section===2){sway(now);return;}
-  // Rebuild the end-of-orbit view without drawing a stray opening frame.
-  sizeAndCamera(1);
-  if(section===3){
-    roomIntro.begin(camera);
-    introStart=now;
-    sway(now);
-  }else{
-    SEATED_ONLY=true;
-    introStart=now-(section===5?53000:offset);
-    if(section===5)screenRoute=screenRouteTarget=.68;
-    tick(now);
-  }
-}
-async function selectSection(section){
+function selectSection(section){
+  const at=timeline.anchors[section];
+  if(at===null||at===undefined)return;
   if(!ready){pendingSection=section;return;}
-  const id=++changeId;
-  const opacity=getComputedStyle(canvas).opacity;
-  curtain?.cancel();
-  const fade=(from,to,ms)=>canvas.animate([{opacity:from},{opacity:to}],{
-    duration:reduced.matches?0:ms,easing:'ease-in-out',fill:'forwards'
-  });
-  curtain=fade(opacity,0,440);
-  await curtain.finished.catch(()=>{});
-  if(id!==changeId)return;
-  enterSection(section);
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  if(id!==changeId)return;
-  curtain.cancel();
-  curtain=fade(0,1,680);
-  await curtain.finished.catch(()=>{});
-  if(id===changeId)curtain.cancel();
+  root.classList.remove('priming');
+  coldStart=undefined;
+  arriving=false;auto=null;loading=section===1;loadTime=0;touchStart=-Infinity;
+  document.documentElement.toggleAttribute('data-opening',loading);
+  activeMode=undefined;displayedPosition=at;
+  window.scrollTo({top:at,behavior:'instant'});
+  if(section===1){
+    root.dataset.section='1';
+    markSection(1);root.classList.remove('finished');replay.disabled=true;
+  }
+  if(section===4){arriving=true;go(seatedAt(8),7200);}
+  requestSway();
 }
-sectionNames.forEach((name,i)=>{const b=document.createElement('button');b.type='button';b.textContent=String(i+1);b.title=`${i+1} — ${name}`;b.setAttribute('aria-label',b.title);b.dataset.section=i+1;b.addEventListener('click',()=>selectSection(i+1));routeNav.append(b);});
-window.addEventListener('keydown',e=>{if(/^[1-5]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();selectSection(Number(e.key));}});
+sectionNames.forEach((name,i)=>{const b=document.createElement('button');b.type='button';b.textContent=String(i+1);b.disabled=i===2&&!ROOM_INTRO_ENABLED;b.title=`${i+1} — ${name}${b.disabled?' (временно отключена)':''}`;b.setAttribute('aria-label',b.title);b.dataset.section=i+1;b.addEventListener('click',()=>selectSection(i+1));routeNav.append(b);});
+window.addEventListener('keydown',e=>{
+  if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End','Escape'].includes(e.key)){
+    arriving=false;auto=null;
+  }
+  if(/^[1-5]$/.test(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();selectSection(Number(e.key));}});
 
 markSection(1);
-if (!reduced.matches) play();
+requestSway();
 const bytes = await bustAsset;
 new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   sculpture = bust;
+  restRotation.copy(sculpture.quaternion);
   sculpture.updateMatrixWorld(true);
   // Measure the opening hands in the portrait camera frame, including fingertip length.
   const forward = new THREE.Vector3(Math.sin(.6252)*Math.cos(.1914),Math.sin(.1914),Math.cos(.6252)*Math.cos(.1914));
@@ -647,20 +712,14 @@ new GLTFLoader().parse(bytes, '', ({ scene: bust }) => {
   });
   headMotion = createHeadMotion(sculpture);
   gestures = createGestures(sculpture);
+  seatedOptions.gestures=gestures;
+  seatedOptions.mirror=liveHand(sculpture);
   textureClay(sculpture, transmittedShadow, cube.position);
   scene.add(sculpture);
-  // Calculate the orbit while the model loads, before the interactive pass starts.
-  const orbitCamera=camera.clone();
-  const orbitRadius=(13+Math.max(0,7/camera.aspect-4))*Math.max(1,.78/camera.aspect);
-  orbitCamera.position.set(pivot.x+orbitRadius*Math.sin(faceAngle),eyeHeight,pivot.z+orbitRadius*Math.cos(faceAngle));
-  orbitCamera.lookAt(pivot.x,eyeHeight,pivot.z);
-  orbitCamera.updateProjectionMatrix();
-  orbitCamera.updateMatrixWorld(true);
-  facets.prepareOrbit(orbitCamera,faceAngle,0);
-  ready = true;queueWarmup(selectedSection);
+  ready = true;
   const shortcut=new URLSearchParams(location.search).get('memory');
   const at={ouroboros:18250,eraser:26250,past:34250}[shortcut];
-  if(Number.isFinite(at)&&!pendingSection){enterSection(4,at);return;}
+  if(Number.isFinite(at)&&!pendingSection){loading=false;document.documentElement.removeAttribute('data-opening');displayedPosition=seatedAt(8+at/1000+2.5);window.scrollTo({top:displayedPosition,behavior:'instant'});requestSway();return;}
   if(pendingSection){selectSection(pendingSection);pendingSection=undefined;return;}
-  if (reduced.matches || !frame) play();
+  requestSway();
 }, error => console.error('Unable to load the bust geometry', error));

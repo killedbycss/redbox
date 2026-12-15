@@ -1,0 +1,144 @@
+import { textureClay } from './materials.js?v=night-2';
+import * as T from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+
+const names=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
+const span=2.2;
+
+// Fixed studio positions for each sculpture. Azimuth and elevation are
+// measured from the centre of its viewing interval, never from the live camera.
+// The eighth pane uses the sitter's original studio and continuous shadows.
+const lighting={
+  // Sky intensity, then [azimuth, elevation, intensity] for key, fill and rim.
+  aster:      [1.02, [-32, 32,2.45], [ 49, 12,.60], [ 138,33,1.35]],
+  tsoi:       [ .77, [ 58, 18,3.10], [-35, 21,.67], [-129,24,2.36]],
+  kojima:     [ .92, [ 34, 45,2.95], [-55,  2,.59], [-108,17,1.92]],
+  pasternak:  [ .83, [-61, 51,3.21], [ 37, 14,.71], [ 121,12,2.58]],
+  dostoevsky: [ .72, [ 64, 23,2.83], [-16, 64,.93], [-116,13,2.26]],
+  musk:       [1.03, [-24, 41,2.68], [ 41, -5,.43], [ 140,40,1.91]],
+  socrates:   [ .76, [-48, 55,3.36], [ 19,  8,.63], [ 112,28,1.93]],
+};
+
+function studio(name,slot,heading) {
+  const [ambient,...spots]=lighting[name];
+  const rig=new T.Group();
+  const angle=heading-2*Math.PI*((9-slot)%8)/7;
+  rig.add(new T.HemisphereLight(0xf7eeea,0x91878a,ambient));
+  spots.forEach(([azimuth,elevation,power],i)=>{
+    const lamp=new T.DirectionalLight([0xffeee5,0xf1ecff,0xffffff][i],power);
+    lamp.position.setFromSphericalCoords(1,T.MathUtils.degToRad(90-elevation),
+      angle+T.MathUtils.degToRad(azimuth));
+    rig.add(lamp);
+  });
+  rig.visible=false;
+  return rig;
+}
+
+// A pane is a mask. Each sculpture occupies the same world coordinates as the
+// sitter and is viewed through the exact projection of the main camera.
+export function createGallery(ring,center,resolution,heading) {
+  const scene=new T.Scene(), camera=new T.PerspectiveCamera();
+  const frame=new T.Vector4(), crop=new T.Matrix4(), point=new T.Vector3();
+  const loader=new GLTFLoader(new T.LoadingManager());
+  const lenses=ring.filter(({slot})=>names[slot]);
+  const turntable=new T.Group();
+  turntable.position.copy(center);scene.add(turntable);
+  const modelScale=.48;
+  const anchor=new T.Vector3(0,8.245,.55);
+  for(const lens of lenses) {
+    const {mesh,slot}=lens;
+    lens.rig=studio(names[slot],slot,heading);
+    scene.add(lens.rig);
+    mesh.name=names[slot];
+    mesh.material.defines.PORTRAIT=1;
+    Object.assign(mesh.material.uniforms,{
+      portrait:{value:null},portraitFrame:{value:frame},hasPortrait:{value:false},
+      // Long beards overlap the collar. Keep the carving solid to the pane edge.
+      neckBlend:{value:['socrates','dostoevsky'].includes(mesh.name)
+        ? new T.Vector2(.092,.146) : new T.Vector2(.17,.266)}
+    });
+  }
+
+  let pending;
+  function preload(onReady) {
+    // Follow the orbit in viewing order. Limit concurrent decoding on integrated GPUs.
+    const order=[1,0,7,6,5,4,3].map(slot=>lenses.find(l=>l.slot===slot)).filter(Boolean);
+    return pending ??= (async()=>{
+      for(const lens of order){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        await load(lens);
+      }
+    })();
+    async function load(lens){
+      const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=7',import.meta.url);
+      try {
+        const {scene:model}=await loader.loadAsync(url.href);
+        model.scale.setScalar(modelScale);
+        model.rotation.y=heading;
+        model.position.copy(anchor).applyQuaternion(model.quaternion).multiplyScalar(-modelScale);
+        textureClay(model,{value:0},center);
+        model.visible=false;
+        turntable.add(model);
+        lens.model=model;
+        if(lens.mesh.visible)onReady?.();
+      } catch(error) {
+        console.warn('Portrait unavailable',lens.mesh.name,error);
+      }
+    }
+  }
+
+  function intersects(mesh,sceneCenterZ) {
+    // Only glass between the camera and sitter can replace the head.
+    point.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+    if(point.z<sceneCenterZ)return false;
+    const pos=mesh.geometry.attributes.position;
+    let left=Infinity,right=-Infinity;
+    for(let i=0;i<pos.count;i++){
+      point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).project(camera);
+      left=Math.min(left,point.x);
+      right=Math.max(right,point.x);
+    }
+    return left<.68 && right>-.68;
+  }
+
+  function draw(renderer,view,origin) {
+    // Crop in clip space, preserving perspective even when the centre is off-axis.
+    point.copy(origin).applyMatrix4(view.matrixWorldInverse);
+    const sceneCenterZ=point.z;
+    const scale=-2*sceneCenterZ/span;
+    point.applyMatrix4(view.projectionMatrix);
+    const x=scale/view.projectionMatrix.elements[0],y=scale/view.projectionMatrix.elements[5];
+    frame.set(.5+.5*point.x,.5+.5*point.y,x,y);
+    crop.set(x,0,0,-point.x*x, 0,y,0,-point.y*y, 0,0,1,0, 0,0,0,1);
+    camera.copy(view,false);
+    camera.projectionMatrix.premultiply(crop);
+    camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+    const size=T.MathUtils.clamp(Math.ceil(resolution.y/y/64)*64,256,640);
+    const previous=renderer.getRenderTarget();
+    for(const lens of lenses) {
+      const {mesh,model}=lens;
+      const {uniforms}=mesh.material;
+      uniforms.hasPortrait.value=false;
+      if(!mesh.visible || !model || !intersects(mesh,sceneCenterZ))continue;
+      if(!lens.target) {
+        lens.target=new T.WebGLRenderTarget(size,size,{samples:Math.min(4,renderer.capabilities.maxSamples)});
+        uniforms.portrait.value=lens.target.texture;
+        lens.view=new T.Matrix4();
+        lens.projection=new T.Matrix4();
+      }
+      uniforms.hasPortrait.value=true;
+      if(lens.angle===turntable.rotation.y && lens.view.equals(camera.matrixWorldInverse) && lens.projection.equals(camera.projectionMatrix)
+        && size===lens.target.width)continue;
+      lens.angle=turntable.rotation.y;
+      lens.view.copy(camera.matrixWorldInverse);
+      lens.projection.copy(camera.projectionMatrix);
+      lens.target.setSize(size,size);
+      renderer.setRenderTarget(lens.target);
+      lens.rig.visible=model.visible=true;
+      renderer.render(scene,camera);
+      lens.rig.visible=model.visible=false;
+    }
+    renderer.setRenderTarget(previous);
+  }
+  return {draw,preload,pose(angle){turntable.rotation.y=angle;}};
+}

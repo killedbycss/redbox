@@ -1,0 +1,122 @@
+[
+  {
+    "section": 1,
+    "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "powerPreference": "high-performance",
+    "totalFrames": 138,
+    "windowFrames": 138,
+    "fps": 23.1,
+    "frameP50": 33.5,
+    "frameP95": 83.8,
+    "cpuP95": 10.5,
+    "gpuP95": 9.67,
+    "maxCalls": 107,
+    "maxTriangles": 459258,
+    "geometries": 55,
+    "textures": 5,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 2,
+    "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "powerPreference": "high-performance",
+    "totalFrames": 110,
+    "windowFrames": 110,
+    "fps": 18.3,
+    "frameP50": 34,
+    "frameP95": 133.1,
+    "cpuP95": 11.7,
+    "gpuP95": 15.2,
+    "maxCalls": 62,
+    "maxTriangles": 905760,
+    "geometries": 61,
+    "textures": 7,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 3,
+    "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "powerPreference": "high-performance",
+    "totalFrames": 70,
+    "windowFrames": 70,
+    "fps": 11.6,
+    "frameP50": 33.4,
+    "frameP95": 166.3,
+    "cpuP95": 3.4,
+    "gpuP95": 12.92,
+    "maxCalls": 27,
+    "maxTriangles": 306580,
+    "geometries": 455,
+    "textures": 21,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 4,
+    "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "powerPreference": "high-performance",
+    "totalFrames": 58,
+    "windowFrames": 58,
+    "fps": 9.5,
+    "frameP50": 34.2,
+    "frameP95": 132.9,
+    "cpuP95": 9.4,
+    "gpuP95": 14.8,
+    "maxCalls": 187,
+    "maxTriangles": 503556,
+    "geometries": 513,
+    "textures": 23,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  },
+  {
+    "section": 5,
+    "gpu": "ANGLE (AMD, ANGLE Metal Renderer: AMD Radeon Pro 5500M, Unspecified Version)",
+    "drawingBuffer": [
+      3072,
+      1920
+    ],
+    "devicePixelRatio": 2,
+    "powerPreference": "high-performance",
+    "totalFrames": 108,
+    "windowFrames": 108,
+    "fps": 18.1,
+    "frameP50": 33.9,
+    "frameP95": 133.2,
+    "cpuP95": 3.5,
+    "gpuP95": 12.57,
+    "maxCalls": 19,
+    "maxTriangles": 379986,
+    "geometries": 520,
+    "textures": 24,
+    "targetFrameMs": 16.67,
+    "targetWith20PercentReserveMs": 13.33,
+    "note": "Rolling 600 frames. CPU/GPU times overlap; do not add them. GPU null means timer unavailable. Frame intervals include browser scheduling."
+  }
+]

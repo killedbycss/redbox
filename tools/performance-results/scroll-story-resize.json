@@ -1,0 +1,20 @@
+{
+  "before": {
+    "y": 13650,
+    "progress": "0.8273"
+  },
+  "after": {
+    "y": 13650,
+    "progress": "0.8273"
+  },
+  "resized": {
+    "max": 16500,
+    "height": 780,
+    "viewport": 780
+  },
+  "reduced": {
+    "phase": "orbit",
+    "background": "rgb(255, 255, 255)"
+  },
+  "errors": []
+}

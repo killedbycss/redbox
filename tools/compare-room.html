@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сцена 4 · Сравнение с референсом</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#131313;color:#eee;font:14px system-ui;min-height:100svh;display:flex;flex-direction:column}
+header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px 18px;gap:12px}header{border-bottom:1px solid #333}footer{border-top:1px solid #333}
+button,a{border:1px solid #434343;border-radius:7px;background:transparent;color:#eee;padding:8px 12px;cursor:pointer;font:inherit;text-decoration:none}
+button:hover,a:hover{background:#333}button[aria-pressed=true]{background:#eee;color:#111}nav{display:flex;gap:5px;flex-wrap:wrap}
+main{flex:1;display:grid;align-content:center;justify-content:center;gap:10px;padding:10px;grid-template-columns:minmax(0,min(100%,calc((100svh - 160px)*1.79)))}
+figure{position:relative;margin:0;aspect-ratio:2048/1144;background:black}img,canvas{width:100%;height:100%;display:block}figcaption{position:absolute;left:14px;top:12px;color:#bbb;font-size:13px}
+body[data-mode="scene"] #ref,body[data-mode="ref"] #scene{display:none}
+body[data-mode="both"] main{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-aspect-ratio: 13/10){body[data-mode="both"] main{grid-template-columns:minmax(0,min(100%,calc((100svh - 180px)*.895)))}}
+input{flex:1;min-width:80px;accent-color:#eee}output{font-variant-numeric:tabular-nums;color:#ccc}
+</style>
+<body data-mode="both">
+<header><strong>Сцена 4</strong><nav><button data-mode="both" aria-pressed="true">Рядом</button><button data-mode="scene">Сцена</button><button data-mode="ref">Референс</button></nav><a href="../" target="_blank">Весь проект ↗</a></header>
+<main>
+<figure id="scene"><canvas></canvas><figcaption id="status">Загрузка сцены…</figcaption></figure>
+<figure id="ref"><img src="../assets/room/details.png" alt="Референс"><figcaption>Референс</figcaption></figure>
+</main>
+<footer><button id="play" disabled>С начала</button><input aria-label="Время в сцене 4" type="range" min="0" max="15" step=".01" value="11.2" disabled><output>11,2 с</output><button id="match" disabled>Кадр сравнения</button></footer>
+<script type="module">
+import * as T from '../vendor/three.module.js';
+import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
+import {createSeatedRoom} from '../src/seated-room.js';
+import {createGestures} from '../src/gestures.js';
+import {textureClay} from '../src/materials.js';
+const $=s=>document.querySelector(s);
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
+  document.body.dataset.mode=button.dataset.mode;
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(button===b));
+};
+const slider=$('input'),play=$('#play'),match=$('#match');
+try {
+  const r=new T.WebGLRenderer({canvas:$('canvas'),antialias:true,alpha:true,preserveDrawingBuffer:true});
+  r.shadowMap.enabled=true;r.shadowMap.autoUpdate=false;r.shadowMap.type=T.PCFSoftShadowMap;
+  r.toneMapping=T.ACESFilmicToneMapping;r.setSize(2048,1144,false);
+  const figure=(await new GLTFLoader().loadAsync('../assets/bust.glb')).scene;
+  figure.traverse(n=>{if(n.isMesh){n.receiveShadow=true;n.castShadow=['Warm grey clay','Portrait clay'].includes(n.material.name)}});
+  textureClay(figure,{value:0},new T.Vector3());
+  createGestures(figure).update({unfolding:1,finale:1});
+  new T.Group().add(figure);
+  const aspect=2048/1144,c=new T.PerspectiveCamera(20.3,aspect,.1,100);
+  c.position.set(-.15+13*Math.sin(-.227),2.7,13*Math.cos(-.227));c.lookAt(-.15,2.7,0);
+  const loaded=new Promise(resolve=>T.DefaultLoadingManager.onLoad=resolve);
+  const s=createSeatedRoom();s.begin(figure,c);
+  await loaded;
+  function draw(t){
+    slider.value=t;
+    $('output').value=t.toFixed(1).replace('.',',')+' с';
+    s.render(8+t,figure,r,aspect);
+  }
+  let frame,last;
+  function stop(){cancelAnimationFrame(frame);frame=0;play.textContent='С начала'}
+  function step(now){
+    const t=Math.min(15,+slider.value+Math.min(100,now-last)/1000);
+    last=now;draw(t);
+    if(t<15)frame=requestAnimationFrame(step);else stop();
+  }
+  play.onclick=()=>{if(frame)return stop();draw(0);last=performance.now();frame=requestAnimationFrame(step);play.textContent='Пауза'};
+  slider.oninput=()=>{stop();draw(+slider.value)};
+  match.onclick=()=>{stop();draw(11.2)};
+  draw(11.2);$('#status').textContent='Сцена 4 · WebGL';
+  play.disabled=slider.disabled=match.disabled=false;
+}catch(e){$('#status').textContent=e.message;console.error(e)}
+</script>
+</body></html>

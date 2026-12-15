@@ -1,0 +1,155 @@
+{
+  "initial": {
+    "phase": "pixels",
+    "max": 16500,
+    "thirdDisabled": true
+  },
+  "results": [
+    {
+      "y": 0,
+      "phase": "pixels",
+      "section": "1",
+      "background": "rgb(0, 0, 0)",
+      "progress": 0
+    },
+    {
+      "y": 1750,
+      "phase": "pixels",
+      "section": "1",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.106
+    },
+    {
+      "y": 2400,
+      "phase": "unfolding",
+      "section": "2",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.1454
+    },
+    {
+      "y": 4600,
+      "phase": "orbit",
+      "section": "2",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.2787
+    },
+    {
+      "y": 6800,
+      "phase": "finale",
+      "section": "2",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.4121
+    },
+    {
+      "y": 7300,
+      "phase": "seated",
+      "section": "4",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.4424
+    },
+    {
+      "y": 9000,
+      "phase": "seated",
+      "section": "4",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.5454
+    },
+    {
+      "y": 10000,
+      "phase": "seated",
+      "section": "4",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.606
+    },
+    {
+      "y": 11000,
+      "phase": "seated",
+      "section": "4",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.6666
+    },
+    {
+      "y": 12450,
+      "phase": "road",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.7545
+    },
+    {
+      "y": 13050,
+      "phase": "approach",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.7908
+    },
+    {
+      "y": 13650,
+      "phase": "white-transition",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.8272
+    },
+    {
+      "y": 14250,
+      "phase": "white-walk",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.8636
+    },
+    {
+      "y": 15500,
+      "phase": "delivery",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.9393
+    },
+    {
+      "y": 16500,
+      "phase": "delivery",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.9999
+    },
+    {
+      "y": 13650,
+      "phase": "white-transition",
+      "section": "5",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.8273
+    },
+    {
+      "y": 10000,
+      "phase": "seated",
+      "section": "4",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.6061
+    },
+    {
+      "y": 4600,
+      "phase": "orbit",
+      "section": "2",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.2789
+    },
+    {
+      "y": 1750,
+      "phase": "pixels",
+      "section": "1",
+      "background": "rgb(255, 255, 255)",
+      "progress": 0.1061
+    },
+    {
+      "y": 0,
+      "phase": "pixels",
+      "section": "1",
+      "background": "rgb(0, 0, 0)",
+      "progress": 0.0001
+    }
+  ],
+  "nativeWheel": 500,
+  "nav": {
+    "y": 12100,
+    "phase": "seated"
+  },
+  "errors": []
+}

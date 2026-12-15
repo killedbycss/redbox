@@ -3,11 +3,9 @@ import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry
 import {mergeGeometries} from '../vendor/addons/utils/BufferGeometryUtils.js';
 
 const V=T.Vector3;
-const names=['ouroboros','eraser','past'];
 const loader=new T.TextureLoader();
 const textures=new Map();
-export function atlas(index,portrait){
-  const name=names[index]+(portrait?'-mobile':'');
+function texture(name){
   if(!textures.has(name)){
     const map=loader.load(new URL('../assets/'+name+'.png',import.meta.url).href);
     map.colorSpace=T.SRGBColorSpace;
@@ -15,6 +13,24 @@ export function atlas(index,portrait){
     textures.set(name,map);
   }
   return textures.get(name);
+}
+
+// The wood and paper use the landscape atlas in either layout. Only
+// the projected bedroom and lamp need a separate portrait photograph.
+export function atlas(index,portrait){
+  if(index===0)texture('ouroboros');
+  if(index===1&&portrait)texture('memories/desk-portrait');
+  return texture('memories/'+['orbit','desk','station'][index]);
+}
+
+function projection(index,portrait){
+  if(index===1&&portrait)return texture('memories/desk-portrait');
+  return atlas(index,portrait);
+}
+
+export function projectionReady(index,portrait){
+  return !!atlas(index,portrait).image&&!!projection(index,portrait).image
+    &&(index!==0||!!texture('ouroboros').image);
 }
 
 // Layout coordinates are measured in the two reference camera frames.
@@ -29,9 +45,9 @@ export function model(index,portrait){
   let seed=365;
   const random=()=>((seed=seed*16807%2147483647)/2147483647);
   const material=new T.ShaderMaterial({
-    defines:index===1?{DESK:1}:{},
+    defines:index===1?{DESK:1}:index===0?{ORBIT:1}:{STATION:1},
     side:T.DoubleSide,toneMapped:false,
-    uniforms:{photo:{value:atlas(index,portrait)},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},power:{value:0}},
+    uniforms:{photo:{value:projection(index,portrait)},mask:{value:index===0?texture('ouroboros'):null},vertical:{value:portrait},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},power:{value:0}},
     vertexShader:`attribute vec3 uvq;
       varying vec3 coord,n;
       void main(){
@@ -39,52 +55,75 @@ export function model(index,portrait){
         n=normalMatrix*normal;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
-    fragmentShader:`uniform sampler2D photo,depthMap;
+    fragmentShader:`uniform sampler2D photo,depthMap,mask; uniform bool vertical;
       uniform float clay,power;
       uniform vec2 range;
       varying vec3 coord,n;
       void main(){
         vec2 uv=coord.xy/coord.z;
         vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
-        float key=max(0.,dot(N,normalize(vec3(.48,.84,.52))));
+        #ifdef ORBIT
+          vec3 direction=vec3(-7.,4.,-2.);
+        #elif defined(DESK)
+          vec3 direction=vec3(7.2,5.3,-1.95);
+        #else
+          vec3 direction=vec3(5.,6.,2.);
+        #endif
+        float key=max(0.,dot(N,normalize(direction)));
         float light=.48+.16*N.y+.64*key;
         vec3 surface=texture2D(photo,uv).rgb;
         vec2 texel=1./vec2(textureSize(depthMap,0));
         float z=max(max(texture2D(depthMap,uv+texel).r,texture2D(depthMap,uv-texel).r),
                     max(texture2D(depthMap,uv+vec2(texel.x,-texel.y)).r,texture2D(depthMap,uv+vec2(-texel.x,texel.y)).r));
         float nearest=range.x*range.y/(range.y-z*(range.y-range.x));
-        // Newly exposed backs and recessed surfaces use unpainted clay.
+        // Detect surfaces hidden from the projection camera.
         float hidden=smoothstep(.01,.05,coord.z/nearest-1.);
+        #ifdef ORBIT
+          vec2 ref=vec2(uv.x,1.-uv.y)*(vertical?vec2(756.,1344.):vec2(2048.,1152.));
+          if(vertical){
+            ref+=vec2(700.,-16.);
+            ref.y-=max(0.,ref.y-927.)*.48;
+          }
+          vec2 st=vec2(ref.x/2048.,1.-ref.y/1152.);
+          surface=texture2D(photo,st).rgb;
+          // Clip the unlit space outside the moving silhouette using the old,
+          // evenly lit model. Exclude all three stationary streaks in the plate.
+          float silhouette=texture2D(mask,st).g;
+          if(clay<.5&&ref.y<913.&&ref.x>395.&&ref.x<1630.){
+            if(silhouette<.057)discard;
+            float left=distance(ref,vec2(793.,381.));
+            float right=distance(ref,vec2(1534.,519.));
+            float top=distance(ref,vec2(1379.,283.));
+            float hot=min(left,min(right,top));
+            vec2 shift=left<right&&left<top?vec2(16.,-19.):vec2(-9.,-24.);
+            vec3 stone=texture2D(photo,st+shift/vec2(2048.,-1152.)).rgb;
+            surface=mix(stone,surface,smoothstep(13.,32.,hot));
+            if(ref.x>1520.&&abs(ref.y-519.-.116*(ref.x-1534.))<2.7)surface=stone;
+            if(ref.x<792.&&ref.x>710.&&abs(ref.y-381.-.271*(ref.x-793.))<2.6)surface=stone;
+            if(ref.x<1378.&&ref.x>1307.&&abs(ref.y-283.+.90*(ref.x-1379.))<2.8)surface=stone;
+            if(ref.y>480.&&ref.y<550.&&ref.x>1025.&&ref.x<1100.)surface*=.38;
+          }
+          hidden=0.;
+        #endif
+        #ifdef STATION
+          if(vertical){
+            vec2 px=vec2(uv.x,1.-uv.y)*vec2(756.,1344.);
+            vec2 ref=px*vec2(2.04,1.076)+vec2(680.,0.);
+            surface=texture2D(photo,vec2(ref.x/2688.,1.-ref.y/1512.)).rgb;
+          }
+        #endif
         #ifdef DESK
-          // Continue the books and the table behind the two moving props.
           vec2 q=vec2(uv.x,1.-uv.y);
-          bool narrow=textureSize(photo,0).x<1000;
-          float row=narrow?.681:.683;
-          float center=narrow?.327+.19*(q.y-.63):.382+.099*(q.y-.50);
-          vec2 halfSize=narrow?vec2(.126,.148):vec2(.086,.276);
-          float mid=narrow?.628:.497;
-          vec2 gap=abs(vec2(q.x-center,q.y-mid))-halfSize+vec2(.04,.045);
-          float rubber=1.-smoothstep(.041,.054,length(max(gap,0.)));
-          vec3 books=texture2D(photo,vec2(narrow?.394:.478,uv.y-.095*(q.x-center))).rgb;
-          vec3 table=texture2D(photo,vec2(.43+.05*uv.x,.053+.12*uv.y)).rgb;
-          vec3 behind=mix(books,table,smoothstep(row-.007,row+.011,q.y));
-          surface=mix(surface,behind,rubber);
-          hidden*=1.-rubber;
-          vec2 penStart=narrow?vec2(.556,.66):vec2(.59,.65);
-          vec2 penAxis=narrow?vec2(.381,.123):vec2(.34,.071);
-          float u=clamp(dot(q-penStart,penAxis)/dot(penAxis,penAxis),0.,1.);
-          vec2 v=q-penStart-penAxis*u;
-          float width=(narrow?.023:.037)+.021*sin(3.14159*u);
-          float mask=1.-smoothstep(width,width+.018,length(v*vec2(1.3,v.y>0.?.46:1.)));
-          surface=mix(surface,table,mask);
-          hidden*=1.-mask;
-          vec2 bulb=narrow?vec2(.503,.219):vec2(.592,.147);
+          bool narrow=vertical;
+          vec2 bulb=narrow?vec2(373.,307.)/vec2(756.,1344.):vec2(.589,.151);
           vec2 delta=(q-bulb)*vec2(narrow?.5625:1.778,1.);
           float glow=exp(-dot(delta,delta)*(narrow?160.:96.));
           float beam=exp(-6.*pow(abs(delta.x+.25*delta.y),2.))*smoothstep(.0,.26,delta.y);
-          surface+=power*vec3(1.,.967,.887)*(.88*glow+.093*beam);
+          surface+=power*vec3(1.,.967,.887)*(.135*glow+.016*beam);
         #endif
-        vec3 color=mix(surface*(.93+.09*light),vec3(.34*light),max(hidden,clay));
+        vec3 bounce=texture2D(photo,uv,4.).rgb;
+        vec3 color=mix(surface*(.86+.165*light),bounce*(.52+.29*light),hidden);
+        color=mix(color,vec3(.34*light),clay);
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`
@@ -160,11 +199,37 @@ export function model(index,portrait){
       }`
   }));
   sky.name='Sky';scene.add(sky);
+  if(index===0){
+    // Sample only sky outside the moving loop. Continue its colours through
+    // the centre and add fine stars, leaving the planets to their own meshes.
+    sky.material.uniforms.photo=material.uniforms.photo;
+    sky.material.uniforms.frustum={value:new T.Vector4(w/2+(portrait?700:0),horizon-(portrait?16:0),f,0)};
+    sky.material.fragmentShader=`uniform sampler2D photo; uniform vec4 frustum; varying vec3 v;
+      void main(){
+        vec2 xy=frustum.xy+v.xy*vec2(1.,-1.)*frustum.z/max(1.,-v.z);
+        vec2 uv=xy/vec2(2048.,1152.);
+        vec2 from=uv*vec2(.18,.71);
+        from.y+=.014*sin(xy.x*.017+sin(xy.y*.017));
+        vec3 left=texture2D(photo,vec2(from.x,1.-from.y)).rgb;
+        vec3 right=texture2D(photo,vec2(.88+from.x*.65,1.-from.y)).rgb;
+        vec3 shade=mix(left,right,smoothstep(.0,.85,uv.x));
+        shade=min(shade,vec3(.012,.017,.023));
+        vec2 st=xy/13.;
+        float rnd=fract(sin(dot(floor(st),vec2(32.17,71.3)))*8643.38);
+        float stars=pow(rnd,13.)*exp(-320.*dot(fract(st)-.5,fract(st)-.5));
+        float edge=max(1.-smoothstep(.16,.21,uv.x),smoothstep(.88,.92,uv.x));
+        shade=mix(shade*.66+vec3(.063,.076,.1)*stars,texture2D(photo,vec2(uv.x,1.-uv.y)).rgb,edge*(1.-smoothstep(.61,.71,uv.y)));
+        gl_FragColor=vec4(shade,1.);
+        #include <colorspace_fragment>
+      }`;
+  }
   let bake;
+  let lastAspect,lastDrift;
   function fit(aspect,drift=0,seated=false){
+    if(aspect===lastAspect&&drift===lastDrift)return;
     // Crop along one axis only, preserving the ground below the action.
     const vh=Math.min(h,w/aspect),vw=vh*aspect;
-    const left=(w-vw)*.5,top=(h-vh)*(portrait?.48:.64);
+    const left=(w-vw)*.5,top=(h-vh)*(portrait||index===0?.48:.64);
     camera.aspect=aspect;
     camera.fov=T.MathUtils.radToDeg(2*Math.atan(vh/(2*f)));
     camera.updateProjectionMatrix();
@@ -174,6 +239,7 @@ export function model(index,portrait){
     camera.position.set(drift*h*.018,0,0);
     camera.lookAt(0,0,-f*2.15);
     camera.updateMatrixWorld();
+    lastAspect=aspect;lastDrift=drift;
   }
   function prepare(renderer){
     if(bake)return;
@@ -193,8 +259,10 @@ export function model(index,portrait){
     material.uniforms.depthMap.value=bake.depthTexture;
   }
   function dispose(){
+    scene.traverse(n=>n.shadow?.dispose());
     scene.traverse(n=>{n.geometry?.dispose();for(const mat of [n.material].flat())if(mat&&mat!==material)mat.dispose();});
     material.dispose();bake?.dispose();
   }
-  return {scene,camera,fit,prepare,dispose,material,portrait,w,h,f,horizon,ground,depth,point,random,add,place,batch,box,ball,rod,path,solid,floor};
+  return {scene,camera,fit,prepare,dispose,material,portrait,w,h,f,horizon,ground,depth,point,random,add,place,batch,box,ball,rod,path,solid,floor,
+    surfaceAtlas:{value:atlas(index,portrait)}};
 }

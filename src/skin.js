@@ -36,6 +36,14 @@ export function applySkin(shader) {
     .replace('#include <skinbase_vertex>',`
       #include <skinbase_vertex>
       #ifdef USE_SKINNING
+        float rigidArm=smoothstep(1.05,1.50,abs((bindMatrix*vec4(position,1.0)).x+.15));
+        mat4 linearSkin=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w;
+        vec4 skinReal=vec4(0.0),skinDual=vec4(0.0);
+        bool needsRigid=rigidArm>0.0;
+        #ifdef USE_TANGENT
+          needsRigid=true;
+        #endif
+        if(needsRigid){
         vec4 qx=skinRotation(boneMatX);
         vec4 qy=skinRotation(boneMatY);
         vec4 qz=skinRotation(boneMatZ);
@@ -43,10 +51,8 @@ export function applySkin(shader) {
         if(dot(qx,qy)<0.0) qy=-qy;
         if(dot(qx,qz)<0.0) qz=-qz;
         if(dot(qx,qw)<0.0) qw=-qw;
-        float rigidArm=smoothstep(1.05,1.50,abs((bindMatrix*vec4(position,1.0)).x+.15));
-        mat4 linearSkin=boneMatX*skinWeight.x+boneMatY*skinWeight.y+boneMatZ*skinWeight.z+boneMatW*skinWeight.w;
-        vec4 skinReal=qx*skinWeight.x+qy*skinWeight.y+qz*skinWeight.z+qw*skinWeight.w;
-        vec4 skinDual=.5*(skinProduct(vec4(boneMatX[3].xyz,0),qx)*skinWeight.x
+        skinReal=qx*skinWeight.x+qy*skinWeight.y+qz*skinWeight.z+qw*skinWeight.w;
+        skinDual=.5*(skinProduct(vec4(boneMatX[3].xyz,0),qx)*skinWeight.x
                         +skinProduct(vec4(boneMatY[3].xyz,0),qy)*skinWeight.y
                         +skinProduct(vec4(boneMatZ[3].xyz,0),qz)*skinWeight.z
                         +skinProduct(vec4(boneMatW[3].xyz,0),qw)*skinWeight.w);
@@ -54,13 +60,16 @@ export function applySkin(shader) {
         skinReal/=skinLength;
         skinDual/=skinLength;
         skinDual-=skinReal*dot(skinReal,skinDual);
+        }
       #endif
     `)
     .replace('#include <skinnormal_vertex>',`
       #ifdef USE_SKINNING
         vec3 linearNormal=mat3(bindMatrixInverse*linearSkin*bindMatrix)*objectNormal;
-        vec3 rigidNormal=mat3(bindMatrixInverse)*skinTurn(skinReal,mat3(bindMatrix)*objectNormal);
-        objectNormal=mix(linearNormal,rigidNormal,rigidArm);
+        if(rigidArm>0.0){
+          vec3 rigidNormal=mat3(bindMatrixInverse)*skinTurn(skinReal,mat3(bindMatrix)*objectNormal);
+          objectNormal=mix(linearNormal,rigidNormal,rigidArm);
+        }else objectNormal=linearNormal;
         #ifdef USE_TANGENT
           objectTangent=mat3(bindMatrixInverse)*skinTurn(skinReal,mat3(bindMatrix)*objectTangent);
         #endif
@@ -68,12 +77,17 @@ export function applySkin(shader) {
     `)
     .replace('#include <skinning_vertex>',`
       #ifdef USE_SKINNING
+        if(rigidArm>0.0){
         vec3 skinPoint=(bindMatrix*vec4(transformed,1.0)).xyz;
         vec4 conjugate=vec4(-skinReal.xyz,skinReal.w);
         vec3 offset=2.0*skinProduct(skinDual,conjugate).xyz;
         vec3 rigidPosition=(bindMatrixInverse*vec4(skinTurn(skinReal,skinPoint)+offset,1.0)).xyz;
         vec3 linearPosition=(bindMatrixInverse*linearSkin*vec4(skinPoint,1.0)).xyz;
         transformed=mix(linearPosition,rigidPosition,rigidArm);
+        }else{
+          vec3 skinPoint=(bindMatrix*vec4(transformed,1.0)).xyz;
+          transformed=(bindMatrixInverse*linearSkin*vec4(skinPoint,1.0)).xyz;
+        }
       #endif
     `);
 }

@@ -1,0 +1,15 @@
+{
+  "history": [
+    "2",
+    "4"
+  ],
+  "bedroomRequests": 0,
+  "fifthAvailable": true,
+  "initial": {
+    "buttons": 5,
+    "thirdDisabled": true,
+    "thirdVisible": true,
+    "current": "1"
+  },
+  "blockedClickAndKeyboard": true
+}

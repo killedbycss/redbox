@@ -1,0 +1,34 @@
+{
+  "touch": {
+    "y": 465,
+    "touchAction": "pan-y"
+  },
+  "phases": [
+    {
+      "y": 6800,
+      "phase": "finale",
+      "background": "rgb(255, 255, 255)"
+    },
+    {
+      "y": 13650,
+      "phase": "white-transition",
+      "background": "rgb(255, 255, 255)"
+    },
+    {
+      "y": 15500,
+      "phase": "delivery",
+      "background": "rgb(255, 255, 255)"
+    },
+    {
+      "y": 4600,
+      "phase": "orbit",
+      "background": "rgb(255, 255, 255)"
+    },
+    {
+      "y": 0,
+      "phase": "pixels",
+      "background": "rgb(0, 0, 0)"
+    }
+  ],
+  "errors": []
+}

@@ -103,8 +103,9 @@ function bedroom(state){
   }
   // Project the original room onto the set from its reference viewpoint.
   // Pointer movement is seen through the live camera, not baked into the projection.
-  const plate=new T.TextureLoader().load(new URL('../assets/bedroom-'+['left','top','right'][state]+'.png',import.meta.url).href);
+  const plate=new T.TextureLoader().load(new URL('../assets/bedroom-'+['left','top','right'][state]+'.png?v=21',import.meta.url).href);
   plate.colorSpace=T.SRGBColorSpace;
+  plate.anisotropy=4;
   const projection=new T.Matrix4();
   scene.background=plate;
   scene.overrideMaterial=new T.ShaderMaterial({
@@ -113,20 +114,23 @@ function bedroom(state){
       void main(){ref=projection*modelMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`uniform sampler2D plate; varying vec4 ref;
-      void main(){gl_FragColor=texture2D(plate,.5+.5*ref.xy/ref.w);}`
+      void main(){
+        gl_FragColor=texture2D(plate,.5+.5*ref.xy/ref.w);
+        #include <colorspace_fragment>
+      }`
   });
   return {scene,camera,projection,plate};
 }
 
 export function createBedrooms(){
-  const targets=[0,1,2].map(()=>new T.WebGLRenderTarget(1,1,{samples:4}));
+  const targets=[0,1,2].map(()=>new T.WebGLRenderTarget(1,1,{samples:4,colorSpace:T.SRGBColorSpace}));
   const sets=[],poses=[];
   return {textures:targets.map(t=>t.texture),render(renderer,aspect,pointer){
     const size=renderer.getDrawingBufferSize(new T.Vector2());
     for(let i=0;i<3;i++){
       const {scene,camera,projection,plate}=sets[i]??=bedroom(i);
       const ratio=16/9;
-      const width=Math.min(1400,Math.max(620,Math.ceil(size.x*.65)));
+      const width=Math.min(2048,Math.max(768,Math.ceil(size.x*.7),Math.ceil(size.y*.86)));
       const target=targets[i],x=Math.round(pointer.x*32),y=Math.round(pointer.y*32);
       const pose=[width,ratio,x,y,plate.version].join('/');
       if(poses[i]===pose)continue;

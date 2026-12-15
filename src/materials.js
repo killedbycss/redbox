@@ -82,6 +82,7 @@ export function createAcrylic(texture, lens = null) {
     defines: lens ? { FIGURE_WINDOW: 1 } : {},
     uniforms: {
       glass: { value: 0 },
+      contact: { value: 1 },
       ...lens,
       pigment: { value: new THREE.Color(0x9a0000) },
       backdrop: { value: texture },
@@ -100,23 +101,35 @@ export function createAcrylic(texture, lens = null) {
       }
     `,
     fragmentShader: `
-      uniform float glass;
+      uniform float glass,contact;
       uniform vec3 pigment;
       #ifdef FIGURE_WINDOW
         uniform sampler2D figureImage;
         #ifdef PORTRAIT
           uniform sampler2D portrait;
           uniform vec4 portraitFrame;
+          uniform bool hasPortrait;
+          uniform vec2 neckBlend;
         #endif
-        uniform vec3 figureTint;
         uniform vec3 paneColor;
-        uniform float reveal, naturalColor;
+        uniform float reveal;
       #endif
       uniform sampler2D backdrop;
       uniform vec2 resolution;
       varying vec3 cubePoint, localNormal;
       ${grain}
 
+      #ifdef FIGURE_WINDOW
+        // Small isotropic diffusion, in screen pixels even on oblique panes.
+        vec4 frosted(sampler2D imageMap, vec2 uv, vec2 stepUV) {
+          vec4 centre=texture2D(imageMap,uv);
+          vec4 sides=texture2D(imageMap,uv+vec2(stepUV.x,0.0))
+                    +texture2D(imageMap,uv-vec2(stepUV.x,0.0))
+                    +texture2D(imageMap,uv+vec2(0.0,stepUV.y))
+                    +texture2D(imageMap,uv-vec2(0.0,stepUV.y));
+          return .54*centre+.115*sides;
+        }
+      #endif
       vec3 scatter(vec2 uv, vec2 blur) {
         vec3 color = texture2D(backdrop, uv).rgb * .36;
         color += texture2D(backdrop, uv + vec2(blur.x, 0.0)).rgb * .08;
@@ -145,7 +158,18 @@ export function createAcrylic(texture, lens = null) {
         vec2 pixelScale = vec2(resolution.y / resolution.x, 1.0);
         vec2 uv = gl_FragCoord.xy / resolution;
         // Sample around one screen position so the same contour crosses both faces.
-        vec3 through = scatter(uv, pixelScale * .0048);
+        #ifdef SMOKED
+          // A single attenuated ray through smoked glass. Broad taps on
+          // the silhouette produced a second outline on the bright sky.
+          vec3 through=texture2D(backdrop,uv+vec2(etching,high)*.34/resolution).rgb;
+          through=mix(through,sqrt(max(through,vec3(0.))),.43);
+        #else
+          #ifdef FIGURE_WINDOW
+            vec3 through=reveal>=1.?vec3(0.):scatter(uv,pixelScale*.0048);
+          #else
+            vec3 through=scatter(uv,pixelScale*.0048);
+          #endif
+        #endif
         vec3 tint = weights.z * (pigment * .51 + vec3(0.0, .014, .009))
           + weights.x * (pigment * .29 + vec3(0.0, .014, .013))
           + weights.y * (pigment * .36 + vec3(0.0, .058, .046));
@@ -158,20 +182,37 @@ export function createAcrylic(texture, lens = null) {
         scatterLight *= 1.0 + haze * .12;
         vec3 acrylic = through * tint * (.82 + .16 * haze)
           + scatterLight + vec3(.83, .51, .45) * sheen;
+        #ifdef SMOKED
+          float rim=pow(clamp(max(abs(cubePoint.y)/.625,abs(cubePoint.z)/.585),0.,1.),12.);
+          acrylic=vec3(.003,.004,.007)+through*vec3(.076,.085,.107)
+            +(.003+.012*rim+.004*upperGlow)*(.5+haze)+vec3(.016,.021,.024)*sheen;
+        #else
+          float ivory=dot(weights,vec3(.56,.91,.75))*(.91+.10*haze)+.06*upperGlow;
+          float front=abs(cubePoint.x)/.585+.06*haze;
+          float dye=smoothstep(1.08-1.35*contact,1.33-1.35*contact,front);
+          acrylic=mix(vec3(ivory)+through*.085,acrylic,contact>=1.?1.:dye);
+        #endif
         acrylic *= 1.0 + etching * .10 + high * .06;
         #ifdef FIGURE_WINDOW
+          float edge=smoothstep(.68,1.0,max(abs(cubePoint.x)/.585,abs(cubePoint.y)/.625));
+          float frost=surfaceGrain(cubePoint,54.0);
+          vec2 diffusion=pixelScale*(.0019+.00085*edge+.00042*haze);
+          vec4 figure=frosted(figureImage,uv,diffusion);
           #ifdef PORTRAIT
-            vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+vec2(.5,.604);
-            vec4 bust=texture2D(portrait,q);
-            bust.rgb*=bust.a;
-            vec4 figure=mix(texture2D(figureImage,uv),bust,smoothstep(.18,.34,q.y));
-          #else
-            vec4 figure = texture2D(figureImage, uv);
+            if(hasPortrait) {
+              vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+.5;
+              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw);
+              figure=mix(figure,bust,smoothstep(neckBlend.x,neckBlend.y,q.y));
+            }
           #endif
-          float light = dot(figure.rgb, vec3(.299,.587,.114));
-          vec3 lensColor = paneColor*.58*(1.0+.045*haze)*(1.0-figure.a)
-                         + figureTint*light*1.65;
-          lensColor = mix(lensColor, figure.rgb, naturalColor);
+          // Both render targets contain premultiplied neutral clay.
+          vec3 glassColor = paneColor*(.58+.25*upperGlow+.092*haze+.063*frost);
+          glassColor+=vec3(.0022+.0038*edge+.0014*haze+.0014*frost);
+          glassColor*=1.0+.07*etching+.042*high;
+          vec3 veil=glassColor*(.12+.06*edge)+vec3(.012+.008*upperGlow+.006*frost);
+          vec3 lensColor=figure.rgb*vec3(.945,.84,.81)+veil*figure.a+glassColor*(1.-figure.a);
+          lensColor+=vec3(.045,.026,.02)*smoothstep(.973,1.,edge)*(.44+.56*upperGlow);
+          lensColor*=1.0+(.020*frost+.015*etching+.011*haze)*figure.a;
           acrylic = mix(acrylic, lensColor, reveal);
         #endif
         gl_FragColor = vec4(acrylic, 1.0);

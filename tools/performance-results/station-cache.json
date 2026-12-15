@@ -1,0 +1,41 @@
+[
+  {
+    "time": 18,
+    "before": {
+      "hash": "a4f65e2614e419d6a4f1065826c2247dc4a8fe128098bcaa5e02fd5df6055895",
+      "calls": 180,
+      "triangles": 387474
+    },
+    "after": {
+      "hash": "a4f65e2614e419d6a4f1065826c2247dc4a8fe128098bcaa5e02fd5df6055895",
+      "calls": 171,
+      "triangles": 138360
+    }
+  },
+  {
+    "time": 19,
+    "before": {
+      "hash": "8b9474c669426e787e1a176b8c938fa4e3e1280177ddbdd9bb85035dc36287ca",
+      "calls": 238,
+      "triangles": 432944
+    },
+    "after": {
+      "hash": "8b9474c669426e787e1a176b8c938fa4e3e1280177ddbdd9bb85035dc36287ca",
+      "calls": 229,
+      "triangles": 183830
+    }
+  },
+  {
+    "time": 21,
+    "before": {
+      "hash": "8d3efda674fde292cef47869e2d00f3a5008942e1e5e71d6b748d7d6420a22ed",
+      "calls": 258,
+      "triangles": 440374
+    },
+    "after": {
+      "hash": "8d3efda674fde292cef47869e2d00f3a5008942e1e5e71d6b748d7d6420a22ed",
+      "calls": 249,
+      "triangles": 191260
+    }
+  }
+]

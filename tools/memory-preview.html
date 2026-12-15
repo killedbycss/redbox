@@ -9,7 +9,7 @@ button[aria-pressed=true]{background:#222;color:white}
 <nav><button data-scene="0">Уроборос</button><button data-scene="1">Ластик</button><button data-scene="2">Прошлое</button><button id="clay">Без текстур</button></nav>
 <script type="module">
 import * as T from '../vendor/three.module.js';
-import {createMemoryWorld} from '../src/memory-worlds.js';
+import {createMemoryWorld} from '../src/memory-worlds.js?v=22';
 const renderer=new T.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(2,devicePixelRatio));
 const canvas=renderer.domElement;

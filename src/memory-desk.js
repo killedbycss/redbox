@@ -1,10 +1,11 @@
-import {ease,debris,hinge as pivotMesh} from './memory-motion.js';
+import {stationery,tabletop,rubberFinish,finish} from './memory-stationery.js?v=23';
+import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {ease,debris} from './memory-motion.js?v=20';
 import * as T from '../vendor/three.module.js';
 
 export function desk(m){
-  const {w,h,portrait:p,point,depth,add,place,batch,ball,rod,path,box,solid,floor,random}=m;
-  const edge=p?854:947;
-  floor(()=>edge,0);
+  const {w,h,portrait:p,point,depth,place,batch,ball,rod,path,box,solid,random}=m;
+  const edge=p?849:900;
   // Walls, ceiling and window recess behind the desk.
   const corner=p?455:1660,ceiling=p?510:334;
   box(corner*.5,edge*.5,5.25,corner+80,edge+100,42);
@@ -28,58 +29,45 @@ export function desk(m){
   box(p?383:1496,p?755:754,3.4,p?24:50,p?254:450,44,3,-.05);
   box(p?422:1600,by+44,3.41,p?142:315,18,140,5);
   batch('Bedroom, ceiling and window');
-  function bookStack(x,right,bottom,heights,d,slant){
-    for(const [i,height] of heights.entries()){
-      const y=bottom-height,offset=Math.sin(i*3.1)*12;
-      const front=right+offset-i*5;
-      const corners=[[x,y+slant],[front,y],[front+4,bottom],[x,bottom+slant]];
-      solid(corners,d,215,5);
-      for(const Y of [y,bottom])rod([x,Y+slant,d-.006],[front+11,Y,d-.006],5,5,6);
-      bottom=y-7;
-    }
-  }
-  if(p){
-    bookStack(-107,363,886,[128,116,112,103],1.74,-92);
-    bookStack(658,983,809,[120,104],1.79,-108);
-  }else{
-    bookStack(367,1416,990,[244,161,134,168],1.82,-165);
-    bookStack(2284,2910,1009,[271,221,225],1.71,-214);
-  }
-  batch('Hardcover books');
-  for(const top of [false,true]){
-    const [x,y,ex,ey,r]=p?(top?[-68,631,160,842,101]:[-57,1004,174,912,125]):
-      (top?[-165,-32,818,703,286]:[-90,940,808,917,294]);
-    const d=p?1.19:1.13;
-    solid([[x-220,y-r],[ex,ey-r*.34],[ex,ey+r*.44],[x-220,y+r]],d+.12,300,6);
-    for(let i=0;i<19;i++){
-      const t=1-(1-i/19)**1.6;
-      const scale=r*(1-.63*t),z=d+t*.34;
-      const ring=new T.TorusGeometry(scale*z,scale*z*.036,8,56);
-      ring.rotateY(1.02).rotateZ(top?.58:.10);
-      place(ring,point(T.MathUtils.lerp(x,ex,t),T.MathUtils.lerp(y,ey,t),z));
-    }
-  }
-  batch('Wire bound notebooks');
+  stationery(m);
   const [x,y,b,a,angle]=p?[245,841,148,392,-.174]:[1024,739,364,831,-.187];
   const d=depth(y+a/2);
-  box(x,y,d,b,a,b*.61,b*.265,angle,.30);
-  const eraser=batch('Rubber eraser');
-  const rubber=new T.MeshStandardMaterial({color:0xb6b4b1,roughness:1});
-  rubber.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 local;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n local=position;');
-    shader.fragmentShader='varying vec3 local;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
-      vec3 cell=floor(local*.29);
-      float pits=fract(4581.2*sin(dot(cell,vec3(18.4,91.2,45.8))));
-      diffuseColor.rgb*=.975+.05*pits-.32*step(.988,pits);
-    `);
-  };
-  eraser.material=rubber;
-  // Keep the movable prop ahead of the wire binding at every tilt.
-  eraser.renderOrder=2;eraser.material.depthTest=false;
-  const [base,elbow,hinge,shade]=p?[[539,866,2.1],[623,482,2.13],[488,243,1.96],[370,294,1.7]]:
+  const shape=new RoundedBoxGeometry(b*d,a*d,b*.61*d,12,b*.257*d);
+  // Shallow irregular wear along the bevels, in the eraser's own space.
+  const surface=shape.attributes.position;
+  for(let i=0;i<surface.count;i++){
+    const v=new T.Vector3().fromBufferAttribute(surface,i);
+    const wear=.004*Math.sin(.071*v.y+.02*v.z)*Math.cos(.045*v.x)+.006*Math.cos(.024*v.x+.018*v.y);
+    const ends=Math.abs(v.y)/(a*d*.5);
+    v.x*=1-.054*ends**4;
+    v.y-=.039*b*d*Math.cos(v.x/(b*d)*3.7+.28)*ends**4;
+    v.multiplyScalar(1+wear*1.36);
+    surface.setXYZ(i,v.x,v.y,v.z);
+  }
+  shape.computeVertexNormals();
+  const eraser=new T.Mesh(shape,rubberFinish());
+  eraser.name='Rubber eraser';
+  m.scene.add(eraser);
+  const [base,elbow,hinge,shade]=p?[[541,866,2.1],[603,472,2.13],[468,249,1.96],[361,334,1.7]]:
     [[1935,927,2.45],[2025,409,2.36],[1736,104,2.18],[1582,259,1.89]];
   const k=p?.62:1;
-  ball(...base,161*k,42*k,155*k);
+  base[1]-=p?41:49;
+  // The portrait projection includes the brass foot at the desk edge.
+  if(!p){
+    const baseShape=new RoundedBoxGeometry(378*k,66*k,298*k,6,32*k);
+    const foot=new T.Mesh(baseShape,finish(0x434745,
+      'diffuseColor.rgb*=.89+.10*noise3(local*.17)+.055*hash(floor(local*3.));'));
+    foot.position.copy(point(base[0],edge,2.72));
+    foot.position.y=m.ground+33*k*2.5;
+    foot.scale.setScalar(2.5);
+    foot.material.roughness=.38;
+    foot.material.metalness=.33;
+    m.scene.add(foot);
+    const post=new T.Mesh(new T.CylinderGeometry(k*16,k*21,k*211,20),foot.material);
+    post.position.copy(foot.position);
+    post.position.y+=k*135;
+    m.scene.add(post);
+  }
   for(const [a,b] of [[base,elbow],[elbow,hinge]]){
     for(const side of [-1,1]){
       const offset=side*17*k;
@@ -93,94 +81,115 @@ export function desk(m){
   place(g.rotateX(-.72).rotateZ(-.39),point(...shade));
   ball(shade[0]+16*k,shade[1]-34*k,shade[2]+.025,50*k);
   batch('Articulated lamp');
+
   // The pencil rests on a face and rolls about its long axis in front of the stack.
   const pencil=new T.Group();
-  const radius=p?22:43,length=p?295:855;
-  function section(start,end,r1,r2,color,facets){
+  const radius=p?39:86,length=p?386:1220;
+  function section(start,end,r1,r2,color,facets,detail=''){
     const shape=new T.CylinderGeometry(r2,r1,end-start,facets).rotateZ(-Math.PI/2);
-    const part=new T.Mesh(shape,new T.MeshStandardMaterial({color,flatShading:facets===6}));
+    const mat=finish(color,detail);mat.flatShading=facets===6;
+    if(facets===32){mat.roughness=.31;mat.metalness=.41;}
+    const part=new T.Mesh(shape,mat);
     part.position.x=(start+end)*.5;pencil.add(part);
   }
-  section(0,.78*length,radius,radius,0xaaa9a7,6);
-  section(.78*length,.957*length,radius,radius*.21,0xd3cec6,6);
-  section(.957*length,length,radius*.21,.5,0x454444,12);
+  const R=radius;
+  section(0,.78*length,R,R,0xb77b46,6,`
+    float scratches=noise3(local*vec3(.31,.018,.019));
+    float polish=noise3(local*vec3(.012,.18,.18));
+    float raw=smoothstep(.73,.9,noise3(local*.039)+.18*polish);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.53,.32,.18),raw);
+    diffuseColor.rgb*=.44+.82*polish+.26*noise3(local*.4)-.62*smoothstep(.75,.94,scratches);
+  `);
+  section(.78*length,.933*length,R,R*.32,0xc29470,6,'diffuseColor.rgb*=.54+.65*noise3(local*vec3(.023,.32,.32));');
+  section(.933*length,length,R*.32,R*.09,0x28272a,12);
+  section(0,.065*length,R*1.007,R*1.007,0x857a6a,32);
+  for(const i of [.006,.02,.048,.06])section(length*i,length*i+R*.057,R*1.026,R*1.026,0xbbb2a3,32);
+  section(-R*.51,0,R*.86,R*.89,0x977250,32);
   m.scene.add(pencil);
-  const paper=new T.IcosahedronGeometry(p?99:241,3),pos=paper.attributes.position;
+  const shadows=tabletop(m,edge,eraser,pencil,b,a,d,radius,length);
+  const paper=new T.IcosahedronGeometry(1,12),pos=paper.attributes.position;
+  const value=[];
   for(let i=0;i<pos.count;i++){
     const q=new T.Vector3().fromBufferAttribute(pos,i);
-    q.multiplyScalar(1.83*(.98+.11*Math.sin(q.x*.092)*Math.cos(q.z*.08)+.12*Math.sin(q.y*.17+q.x*.13)));
+    const seed=Math.sin(Math.round(q.x*300)*4.37+Math.round(q.y*300)*9.1+Math.round(q.z*300)*5.4)*443.17;
+    const fold=.04*(seed-Math.floor(seed)-.5)+.087*Math.sin(q.x*11+q.y*9)*Math.cos(q.z*9-q.x*4);
+    q.multiplyScalar(1+fold);
     pos.setXYZ(i,q.x,q.y,q.z);
+    const occlusion=.82+fold*1.65;
+    value.push(occlusion,occlusion,occlusion);
   }
+  paper.setAttribute('color',new T.Float32BufferAttribute(value,3));
   paper.computeVertexNormals();
-  place(paper,point(p?654:2370,p?865:860,1.83));batch('Crumpled paper');
-
-  const axis=new T.Vector3(0,0,1);
-  const cornerPoint=point(x+.55*b,y+a*.47,d);
-  const rubberVertices=eraser.geometry.attributes.position;
-  const vertex=new T.Vector3();
-  const lamp=new T.PointLight(0xfff4db,0,0,2);
-  lamp.position.copy(point(...shade));lamp.position.z+=h*.38;m.scene.add(lamp);
-  const stripe=new T.Mesh(new T.BoxGeometry(length*.7,radius*.14,radius*.18),
-    new T.MeshStandardMaterial({color:0x76746e}));
-  stripe.position.set(length*.394,radius*.49,radius*.824);pencil.add(stripe);
-  const slope=p?-.316:-.099;
-  const shadow=(width,height)=>{
-    const mesh=new T.Mesh(new T.PlaneGeometry(width,height),new T.ShaderMaterial({
-      transparent:true,depthWrite:false,depthTest:false,uniforms:{opacity:{value:.48}},
-      vertexShader:`varying vec2 v;void main(){v=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader:`varying vec2 v;uniform float opacity;void main(){
-        gl_FragColor=vec4(.035,.031,.028,opacity*exp(-18.*dot(v,v)));}`
-    }));
-    m.scene.add(mesh);return mesh;
+  const crumple=new T.Mesh(paper,new T.MeshStandardMaterial({color:0xccc7c2,vertexColors:true,roughness:.75}));
+  crumple.material.onBeforeCompile=s=>{
+    s.uniforms.fibres=m.surfaceAtlas;
+    s.vertexShader='varying vec3 paperPoint;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n paperPoint=position;');
+    s.fragmentShader='varying vec3 paperPoint;uniform sampler2D fibres;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec2 face=paperPoint.xy*vec2(.085,.126)+vec2(.877,.437);
+      vec3 folds=texture2D(fibres,face).rgb;
+      diffuseColor.rgb*=.08+folds*.64;
+      totalEmissiveRadiance+=folds*(.63+.31*paperPoint.y);
+    `);
   };
-  const penShade=shadow(w*.56,h*.12),contact=shadow(b*2.7*d,b*.54*d);
-  const crumbs=debris(m,86,0x9d9992,()=>{
-    const u=random(),speed=random(),delay=random()*.22,r=b*(.012+random()**2*.042);
+  const paperSize=p?106:231;
+  crumple.position.copy(point(p?657:2341,p?851:860,2.05));
+  crumple.scale.setScalar(paperSize*2.05);
+  paper.computeBoundingBox();
+  crumple.position.y=m.ground-(paper.boundingBox.min.y+.067)*crumple.scale.y;
+  m.scene.add(crumple);
+  m.scene.traverse(obj=>{
+    if(obj.material?.isMeshStandardMaterial)obj.castShadow=obj.receiveShadow=true;
+  });
+  const cornerPoint=point(x+.55*b,y+a*.5,d);
+  const rubberVertices=eraser.geometry.attributes.position;
+  const vertex=new T.Vector3(),axis=new T.Vector3(0,0,1);
+  const lamp=new T.PointLight(0xffdfb7,0,0,2);
+  lamp.position.copy(point(...shade));lamp.position.z+=h*.54;m.scene.add(lamp);
+  const crumbs=debris(m,62,0x877563,()=>{
+    const u=random(),speed=random(),delay=random()*.22,r=b*(.006+random()**2*.023);
     return (o,t)=>{
       const age=Math.max(0,t-5.93-delay);
       const spread=1-Math.exp(-age*4);
       const lift=Math.abs(Math.sin(age*10))*Math.exp(-age*3.9);
       o.position.copy(cornerPoint);
       o.position.x+=a*d*(-.19+.85*u+.20*spread*speed);
-      o.position.y+=b*d*(.47*lift*speed+.15*(u-speed)-.055);
-      o.position.z+=b*d*(.45+speed);
+      o.position.y+=d*(b*.36*lift*speed+r*.82);
+      o.position.z+=b*d*(.36+.89*speed);
       o.rotation.set(8*speed,6*spread,7*u);
       o.scale.setScalar(age>0?r*d:0);
+      o.scale.y*=.68;
     };
   });
   m.animate=t=>{
     const power=ease(t,1.76,2.08);
-    lamp.intensity=power*h*h*.72;
+    lamp.intensity=power*h*h*.64;
     m.material.uniforms.power.value=power;
     const roll=1.72*ease(t,2.24,4.24)-.31*ease(t,4.24,4.98)+.14*ease(t,5.93,6.68);
     const rollAngle=roll*Math.PI/3;
-    const contactHeight=radius*(1-Math.cos(rollAngle));
-    const px=p?115:355,py=(p?1075:1219)+radius*roll*1.22;
-    const z=.73;
-    pencil.position.copy(point(px,py-contactHeight*.25,z));
-    pencil.rotation.set(rollAngle,p?-.19:-.24,slope,'ZYX');
-    pencil.scale.setScalar(z);
-    penShade.position.copy(point(px+length*.43,py+radius+length*.46*Math.sin(-slope),1));
-    penShade.rotation.z=slope;
+    const yaw=p?-.79:-.40;
+    const lift=radius*Math.cos(rollAngle%(Math.PI/3)-Math.PI/6);
+    // Preserve the rolling pencil when a wide phone crops the table.
+    const py=p?1126:1334-106*ease(m.camera.aspect,1.86,2.42);
+    pencil.position.copy(point(p?143:443,py,depth(py)));
+    pencil.position.y+=lift;
+    pencil.position.z+=radius*rollAngle*Math.cos(yaw);
+    pencil.position.x+=radius*rollAngle*Math.sin(yaw);
+    pencil.rotation.set(rollAngle,yaw,0,'YXZ');
     const anticipation=.142*Math.sin((t-2.95)*4.17)*ease(t,2.95,3.72)*(1-ease(t,4.23,4.73));
     const elapsed=Math.max(0,t-5.93);
     const fall=Math.min(1,Math.max(0,(t-4.26)/1.67))**2.14;
     const tilt=anticipation-(Math.PI/2-angle)*fall+.18*Math.abs(Math.sin(12*elapsed))*Math.exp(-4.2*elapsed);
-    pivotMesh(eraser,cornerPoint,axis,tilt);
-    // Let the rounded rubber settle onto its long side around the contact edge.
-    const floor=y+a*.5;
-    let correction=-Infinity;
+    eraser.rotation.set(0,.45,tilt-angle,'ZYX');
+    eraser.position.set(-.41*b*d,(a*.5-.21*b)*d,0).applyAxisAngle(axis,tilt).add(cornerPoint);
+    let bottom=Infinity;
     for(let i=0;i<rubberVertices.count;i++){
-      vertex.fromBufferAttribute(rubberVertices,i).applyQuaternion(eraser.quaternion).add(eraser.position);
-      correction=Math.max(correction,(floor-m.horizon)*vertex.z/m.f-vertex.y);
+      vertex.fromBufferAttribute(rubberVertices,i).applyQuaternion(eraser.quaternion);
+      bottom=Math.min(bottom,vertex.y);
     }
-    eraser.position.y+=correction;
-    contact.position.copy(cornerPoint);
-    contact.position.x+=d*(-.48*b+fall*(a*.44+.46*b));
-    contact.position.y-=d*(a*.03+.004*b);
-    contact.position.z+=d*2;
-    contact.scale.x=1+1.48*fall;
-    contact.material.uniforms.opacity.value=.59+.18*power;
-    crumbs(t);
+    eraser.position.y=m.ground-bottom;
+    shadows();crumbs(t);
   };
+  m.animate(0);
 }
