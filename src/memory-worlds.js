@@ -1,6 +1,6 @@
 import {optics} from './memory-optics.js?v=night-2';
 import {paperDesk} from './paper-desk.js?v=night-2';
-import {glassStation} from './glass-station.js?v=night-2';
+import {glassStation,stationReady} from './glass-station.js?v=winter-1';
 import {foreground} from './memory-ground.js?v=night-2';
 import {lighting} from './memory-motion.js?v=20';
 import * as T from '../vendor/three.module.js';
@@ -29,7 +29,8 @@ export function createMemoryWorlds(){
         if(sets[index]!==world)return;
         // Upload the repeated structure and prime shader variants away from the cut.
         world.prepare(gpu);
-        gpu.compileAsync(world.scene,world.camera).catch(e=>console.warn('Memory warmup',e));
+        // Start compilation without polling materials that a resize can dispose.
+        gpu.compile(world.scene,world.camera);
       },{timeout:1500});
       if(index<2)warm(index+1,vertical);
     },{timeout:1800});
@@ -55,15 +56,7 @@ export function createMemoryWorlds(){
     fragmentShader:`varying vec2 p;uniform sampler2D previous,current,rock;uniform float progress,visibility,clock,world,aspect;
       ${foreground}
       ${optics}
-      float flakes(vec2 point,float density,float speed){
-        vec2 q=point*density+vec2(.38*sin(clock*.62+point.y*4.),clock*speed);
-        vec2 cell=floor(q);
-        vec2 jitter=fract(sin(vec2(dot(cell,vec2(13.1,91.7)),dot(cell,vec2(72.4,14.8))))*1258.31);
-        float d=length(fract(q)-(.15+jitter*.7));
-        return (1.-smoothstep(.008,.048,d))*step(.65,jitter.x);
-      }
       vec3 atmosphere(vec3 color,float id){
-        vec2 q=p*vec2(aspect,1.);
         if(id<.5){
           // Passing light on the carved scales.
           float band=p.x+.34*p.y-.18*clock+.14;
@@ -78,11 +71,7 @@ export function createMemoryWorlds(){
           vec2 falloff=(p-vec2(.48,.42))*vec2(1.14,1.);
           color*=1.-.74*smoothstep(.042,.57,dot(falloff,falloff));
         }else{
-          float snow=flakes(q,13.,.68)+.55*flakes(q,22.,.83);
-          color=mix(color,vec3(1.),.25*snow);
-          float mist=.075*exp(-67.*(p.y-.425)*(p.y-.425));
-          color=mix(color,vec3(.20,.34,.56),mist);
-          color*=1.-.39*dot(p-.5,p-.5);
+          color*=1.-.28*dot(p-.5,p-.5);
         }
         return color;
       }
@@ -108,11 +97,11 @@ export function createMemoryWorlds(){
   const size=new T.Vector2();
 
   return {
-    prepare(aspect,renderer){gpu=renderer??gpu;layout(aspect);},
+    prepare(aspect,renderer){gpu=renderer??gpu;stationReady();layout(aspect);},
     ready(index,aspect,progress){
       const active=index>0&&progress<1?[index-1,index]:[index];
       layout(aspect,active);
-      return active.every(i=>i!==0||projectionReady(i,portrait));
+      return active.every(i=>i===2?stationReady():i!==0||projectionReady(i,portrait));
     },
     render(renderer,index,progress,visibility,time){
       renderer.getDrawingBufferSize(size);

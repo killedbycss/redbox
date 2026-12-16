@@ -1,4 +1,6 @@
 <script type="module">
+import {registerPortrait} from '../src/portrait-registration.js';
+import {finishPortrait} from '../src/portrait-finish.js';
 import * as T from '../vendor/three.module.js';
 import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
 const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
@@ -10,6 +12,7 @@ for(const [x,y,z,p] of [[-4,5,6,3.65],[2,3,-4,3],[4,0,3,.45]]){
 }
 window.renderBust=async(name,angle)=>{
  const {scene:bust}=await new GLTFLoader().loadAsync('../assets/gallery/'+name+'.glb');
+ finishPortrait(bust,await registerPortrait(name));
  scene.add(bust);
  camera.position.set(11*Math.sin(angle),8.54,.56+11*Math.cos(angle));
  camera.lookAt(0,7.8,.56);

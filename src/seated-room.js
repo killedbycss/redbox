@@ -6,7 +6,7 @@ import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
 import {createForest} from './forest.js?v=night-2';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=night-2';
+import {createMemoryWorlds} from './memory-worlds.js?v=winter-1';
 import {createRoomProps} from './room-props.js?v=16';
 import {roomTextures,lightRoom} from './room-finishes.js?v=night-2';
 import {smooth} from './story.js';
@@ -784,6 +784,13 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
           .addScaledVector(roomRight,6*night-4*(warm+winter)).setY(2.5);
         reflected.color.copy(skyLight).lerp(windowLight,warm).lerp(twilight,winter);
         reflected.intensity=.66*night+.27*warm+1.12*winter;
+        if(winter>0){
+          // The express passes to camera left. The spill peaks as it reaches the chair.
+          const pass=Math.exp(-.19*(memoryTime-21.8)**2)*winter;
+          reflected.color.lerp(windowLight,.18*winter+.72*pass);
+          reflected.intensity+=1.14*pass;
+          reflected.position.addScaledVector(roomRight,-4*pass);
+        }
         renderer.shadowMap.needsUpdate=true;
       }
       key.position.copy(roomKey);
@@ -932,7 +939,9 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         }
         orbitCamera.updateMatrixWorld();
         const foot=chair.position.clone().project(orbitCamera);
-        orbitCamera.projectionMatrix.elements[8]+=(foot.x-.47)*winter;
+        // Leave room for the replay and camera buttons on narrow screens.
+        const chairX=.47-.105*(1-THREE.MathUtils.smoothstep(aspect,.48,.82));
+        orbitCamera.projectionMatrix.elements[8]+=(foot.x-chairX)*winter;
         orbitCamera.projectionMatrix.elements[9]+=(foot.y+.754)*immersion;
         orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       }

@@ -1,4 +1,5 @@
-import { textureClay } from './materials.js?v=night-2';
+import {registerPortrait} from './portrait-registration.js';
+import {finishPortrait} from './portrait-finish.js';
 import * as T from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 
@@ -70,13 +71,15 @@ export function createGallery(ring,center,resolution,heading) {
       }
     })();
     async function load(lens){
-      const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=7',import.meta.url);
+      const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=8',import.meta.url);
       try {
-        const {scene:model}=await loader.loadAsync(url.href);
+        const [{scene:model},detail]=await Promise.all([
+          loader.loadAsync(url.href),registerPortrait(lens.mesh.name)
+        ]);
         model.scale.setScalar(modelScale);
         model.rotation.y=heading;
         model.position.copy(anchor).applyQuaternion(model.quaternion).multiplyScalar(-modelScale);
-        textureClay(model,{value:0},center);
+        finishPortrait(model,detail);
         model.visible=false;
         turntable.add(model);
         lens.model=model;

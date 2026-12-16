@@ -5,11 +5,11 @@ import { smooth } from './story.js?v=room-5';
 import {createLandingTimeline} from './landing-timeline.js?v=night-2';
 import { createGestures } from './gestures.js';
 import { createHeadMotion } from './head-motion.js?v=20';
-import { createFacets } from './facets.js?v=night-2';
+import { createFacets } from './facets.js?v=portraits-8';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js';
-import { createAcrylic, textureClay } from './materials.js?v=night-2';
+import { createAcrylic, textureClay } from './materials.js?v=portraits-8';
 import { createMotion } from './motion.js';
 const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 

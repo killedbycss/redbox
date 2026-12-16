@@ -201,16 +201,24 @@ export function createAcrylic(texture, lens = null) {
           #ifdef PORTRAIT
             if(hasPortrait) {
               vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+.5;
-              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw);
+              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw*.46);
               figure=mix(figure,bust,smoothstep(neckBlend.x,neckBlend.y,q.y));
             }
           #endif
-          // Both render targets contain premultiplied neutral clay.
+          // Both render targets use premultiplied colour.
           vec3 glassColor = paneColor*(.58+.25*upperGlow+.092*haze+.063*frost);
           glassColor+=vec3(.0022+.0038*edge+.0014*haze+.0014*frost);
           glassColor*=1.0+.07*etching+.042*high;
           vec3 veil=glassColor*(.12+.06*edge)+vec3(.012+.008*upperGlow+.006*frost);
           vec3 lensColor=figure.rgb*vec3(.945,.84,.81)+veil*figure.a+glassColor*(1.-figure.a);
+          #ifdef PORTRAIT
+            if(hasPortrait){
+              // Keep the red material at the perimeter and neutralise its
+              // colour cast in the viewing area around the painted head.
+              vec3 filtered=figure.rgb*vec3(.99,.975,.966)+veil*figure.a*.32+glassColor*(1.-figure.a);
+              lensColor=mix(filtered,lensColor,.62*edge);
+            }
+          #endif
           lensColor+=vec3(.045,.026,.02)*smoothstep(.973,1.,edge)*(.44+.56*upperGlow);
           lensColor*=1.0+(.020*frost+.015*etching+.011*haze)*figure.a;
           acrylic = mix(acrylic, lensColor, reveal);
