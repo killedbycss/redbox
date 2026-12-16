@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en" data-opening>
+<head>
+  <base href="../">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Red Box</title>
+  <meta name="description" content="Your pocket dimension for creativity inside a box.">
+  <link rel="canonical" href="https://killedbycss.github.io/redbox/en/">
+  <link rel="alternate" hreflang="ru" href="https://killedbycss.github.io/redbox/">
+  <link rel="alternate" hreflang="en" href="https://killedbycss.github.io/redbox/en/">
+  <link rel="alternate" hreflang="x-default" href="https://killedbycss.github.io/redbox/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="Red Box">
+  <meta property="og:title" content="Red Box">
+  <meta property="og:description" content="Your pocket dimension for creativity inside a box.">
+  <meta property="og:url" content="https://killedbycss.github.io/redbox/en/">
+  <meta property="og:image" content="https://killedbycss.github.io/redbox/assets/social-preview.png">
+  <meta property="og:image:width" content="3060">
+  <meta property="og:image:height" content="1956">
+  <meta property="og:image:alt" content="Your new space for creativity. A character wearing a red box.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Red Box">
+  <meta name="twitter:description" content="Your pocket dimension for creativity inside a box.">
+  <meta name="twitter:image" content="https://killedbycss.github.io/redbox/assets/social-preview.png">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="./style.css?v=product-3">
+  <noscript><style>html[data-opening],html[data-opening] body{overflow:auto;background:white;color:#17120e}#experience,#pixel-wave,#read-story{display:none!important}#static-story{max-width:850px;margin:auto;padding:40px 24px;font:19px/1.6 Inter,Arial,sans-serif}#static-story a{color:#921b2b}.skip-link{display:none}</style></noscript>
+</head>
+<body>
+  <a class="skip-link" href="#read-story">Skip to the text version</a>
+  <script src="./src/opening.js?v=product-3"></script>
+  <main id="experience" aria-label="Red Box — interactive story" data-theme="light" data-layout="hero">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <header id="site-header">
+      <button type="button" id="brand" class="display-type" aria-label="Красная коробка — в начало">Красная коробка</button>
+      <button type="button" id="order" class="display-type red-button">Заказать</button>
+    </header>
+    <div id="editorial">
+      <div id="hero-copy"><h1 class="display-type"><span>Ваше новое</span><span>пространство для творчества</span></h1><p id="tagline" class="display-type">Карманное измерение<br>внутри коробки</p><button id="learn" type="button" class="display-type pill">Узнать больше</button></div>
+      <div id="scene-copy"><h2 id="scene-heading" class="display-type"></h2><p id="scene-description"></p></div>
+      <blockquote id="portrait-quote"><cite></cite><p></p><span aria-hidden="true">”</span></blockquote>
+      <div id="feature-copy"><p id="feature-label"></p><p id="feature-description"></p></div>
+      <p id="memory-credit"></p>
+      <p id="facet-caption" hidden></p>
+      <p id="food-mark" hidden>ISOCUT ®</p>
+      <label id="visitor-name-label" hidden><span class="sr-only">Your name</span><input id="visitor-name" type="text" maxlength="48" autocomplete="given-name" placeholder="Enter your name"></label>
+      <div id="limits-copy"></div>
+    </div>
+    <nav id="route-nav" aria-label="Маршрут истории"></nav>
+    <div id="story-controls"><button id="story-back" type="button" aria-label="Назад">←</button><button id="story-next" type="button" aria-label="Дальше">→</button></div>
+    <aside id="settings" aria-label="Настройки истории">
+      <div id="settings-panel" hidden>
+        <button id="accessibility" type="button"><span>Доступность</span><i aria-hidden="true">⊕</i></button>
+        <button id="music" type="button" aria-pressed="false"><span>Музыка</span><i aria-hidden="true">♪</i></button>
+        <button id="hand-camera" type="button" aria-pressed="false"><span>Попробуйте жесты!</span><i class="hand-icon" aria-hidden="true">✋</i></button>
+        <div class="settings-secondary"><button id="pause-motion" type="button" aria-pressed="false">Приостановить движение</button><button id="language" type="button" lang="en">EN</button></div>
+        <a id="gesture-lab-link" href="./tools/gesture-lab.html">Тестирование жестов ↗</a>
+      </div>
+      <button id="settings-toggle" type="button" aria-label="Настройки" aria-expanded="false" aria-controls="settings-panel"><span aria-hidden="true">+</span></button>
+    </aside>
+    <button id="replay" type="button" aria-label="Повторить анимацию" hidden disabled>↻</button>
+    <button id="tilt" type="button" aria-label="Включить реакцию на наклон телефона" hidden>↔</button>
+    <span id="hand-hint" role="status" hidden></span>
+    <p id="scene-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+  </main>
+  <section id="read-story" role="main" tabindex="-1" aria-labelledby="read-title" hidden>
+    <div class="read-toolbar"><button id="exit-accessibility" type="button">Вернуться к истории</button><button id="read-language" type="button">English</button></div>
+    <h1 id="read-title">Your space for creativity</h1>
+    <p id="read-intro"></p>
+    <div class="read-preferences"><label><input id="reduce-motion" type="checkbox"><span>Сократить движение</span></label><label><input id="high-contrast" type="checkbox"><span>Усилить контраст</span></label></div>
+    <nav id="read-nav" aria-label="Главы истории"></nav>
+    <div id="read-chapters"></div>
+    <p id="quote-disclaimer"></p><div id="read-quotes"></div>
+    <p id="read-keyboard"></p>
+  </section>
+  <noscript><main id="static-story"><h1>Red Box</h1><p>Your pocket dimension for creativity inside a box.</p><h2>Facets of imagination</h2><p>In this imagined world, the character opens a red box and meets seven people behind coloured facets. Create worlds, experiment with sound and revisit your memories.</p><h2>Inside the box</h2><p>The character sits in an armchair. The side facets introduce sound; the rear facet, smell, taste and touch; the front facet, vision and memory. Memories lead to infinity, a writing desk and a railway station.</p><h2>Your box</h2><p>The character walks into a white room and receives a white box. Both hands touch its sides, a wave of red pixels colours it, the box rises onto the character’s head, and the arms open.</p><p>The interactive 3D story requires JavaScript.</p><a href="./" lang="ru">Русская версия</a></main></noscript>
+  <script type="module" src="./src/interface.js?v=product-3"></script>
+  <script type="module" src="./src/scene.js?v=product-3"></script>
+</body>
+</html>

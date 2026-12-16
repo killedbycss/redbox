@@ -1,4 +1,4 @@
-import {projectDetail} from './portrait-registration.js';
+import {projectDetail} from './portrait-registration.js?v=product-3';
 import {ShaderChunk} from '../vendor/three.module.js';
 
 // Keep the vertex pigments and AO in the GLB. Only detail that responds
@@ -78,7 +78,7 @@ export function finishPortrait(model,source){
     const layer=features[mat.name];
     if(!layer)return;
     const detail=mat.name==='Eyes'||mat.name==='Skin'?source:undefined;
-    mat.customProgramCacheKey=()=> 'portrait-2-'+mat.name+(detail?.name??'');
+    mat.customProgramCacheKey=()=> 'portrait-2-'+mat.name+(detail?.atlas?'atlas':detail?.name??'');
     mat.onBeforeCompile=shader=>{
       if(layer.vertex){
         const varying=layer.varying;

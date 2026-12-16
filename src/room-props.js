@@ -1,4 +1,6 @@
 import * as T from '../vendor/three.module.js';
+import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {mergeStatic} from './merge-static.js?v=product-3';
 
 // Map a patch of the supplied photograph to a surface in object space.
 function detail(geometry, project) {
@@ -17,7 +19,6 @@ export function createRoomProps({wood,grain,ash,details}){
   const black=finish(0x141210,.54),steel=finish(0x6a6964,.39,.57);
   const cabinet=finish(0xe6e1e1,.59,0,grain),shelf=finish(0xe1d9d5,.49,0,wood);
   const walnut=finish(0xb79e86,.36,.08,wood);
-  const porcelain=finish(0xffefcf,.28),glass=finish(0xd0b3a3,.15,.43);
   const printed=new T.MeshBasicMaterial({map:details,toneMapped:false,side:T.DoubleSide});
   const cube=new T.BoxGeometry(1,1,1),cylinder=new T.CylinderGeometry(1,1,1,48),ball=new T.SphereGeometry(1,32,20);
   function mesh(g,m,p,x,y,z,sx=1,sy=1,sz=1){
@@ -117,22 +118,32 @@ export function createRoomProps({wood,grain,ash,details}){
     const path=new T.CatmullRomCurve3([[1.01,.04],[.95,.49],[1.08,1.55],[1,1.87]].map(([f,y])=>new T.Vector3(x*f,y,z*f)));
     mesh(new T.TubeGeometry(path,20,.067,10),walnut,table,0,0,0);
   }
-  mesh(cylinder,porcelain,table,-.28,2.02,0,.54,.06,.54);
-  const snack=detail(ball.clone(),(u,v,x,y)=>[1215+12*x,811-8*y]);
-  const pastry=new T.MeshBasicMaterial({map:details,toneMapped:false});
-  for(let i=0;i<13;i++)mesh(snack,pastry,table,-.28+Math.sin(i*2.4)*.34,2.13+(i%3)*.07,Math.cos(i*2.4)*.3,.12,.10,.12);
-  const juice=detail(cylinder.clone(),(u,v,x,y)=>[1341+27*x,802-91*y]);
-  mesh(juice,printed,table,.65,2.31,.1,.22,.68,.22);
-  mesh(cylinder,glass,table,.65,2.66,.1,.24,.05,.24);
-  box(table,.7,2.9,.1,.025,.5,.025,glass).rotation.z=-.15;
+  // The reference is a single square mosaic of soft fruit confectionery.
+  // Instance the 25 pieces so its fine ridges cost one draw call.
+  const confection=new T.MeshStandardMaterial({color:0xffffff,roughness:.48,metalness:0});
+  confection.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 snackPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsnackPoint=position;');
+    shader.fragmentShader='varying vec3 snackPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      float ridges=sin(snackPoint.x*310.)*sin(snackPoint.z*290.);
+      float grains=fract(sin(dot(floor(snackPoint*450.),vec3(12.9898,78.233,37.719)))*43758.5453);
+      diffuseColor.rgb*=.94+.045*ridges+.075*grains;`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=diffuseColor.rgb*.065;\n#include <opaque_fragment>');
+  };
+  const snack=new T.InstancedMesh(new RoundedBoxGeometry(.316,.27,.316,3,.019),confection,25);
+  const colours=[0xed863b,0xf5dfb1,0xd9475b,0xa54d88,0x9ebd3d,0xf3cb54];
+  const pattern=[0,1,2,3,0,2,0,4,1,5,0,3,1,5,2,0,1,4,1,0,2,4,1,0,2];
+  for(let row=0;row<5;row++)for(let column=0;column<5;column++){
+    const index=row*5+column;
+    snack.setMatrixAt(index,new T.Matrix4().makeTranslation((column-2)*.322,2.115,(row-2)*.322));
+    snack.setColorAt(index,new T.Color(colours[pattern[index]]));
+  }
+  snack.castShadow=snack.receiveShadow=true;table.add(snack);
   function lip(x,y,r,t,m){
     mesh(new T.TorusGeometry(r,t,12,64),m,table,x,y,0).rotation.x=Math.PI/2;
   }
   lip(0,1.91,1.142,.044,walnut);
   mesh(cylinder,walnut,table,0,1.775,0,1.042,.16,1.042);
   lip(0,1.69,1.033,.027,walnut);
-  lip(-.28,2.058,.568,.028,porcelain);
-  for(let i=0;i<3;i++)lip(.65,2.59+i*.052,.225,.018,glass);
-  mesh(new T.TorusGeometry(.136,.03,10,40),glass,table,.425,2.34,.10,1,1.4,1);
+  for(const group of [...speakers.children,books,table])mergeStatic(group);
   return {root,speakers,books,table,rug};
 }

@@ -1,13 +1,13 @@
 import * as T from '../vendor/three.module.js';
-import {miniature} from './miniature.js';
-import {plume} from './memory-plume.js';
-import {suspendedRailway} from './suspended-railway.js';
+import {miniature} from './miniature.js?v=product-3';
+import {plume} from './memory-plume.js?v=product-3';
+import {suspendedRailway} from './suspended-railway.js?v=product-3';
 
 let maps;
 export function stationReady(){
   if(!maps){
     const loader=new T.TextureLoader();
-    maps=['concourse','railcar','terminus'].map(name=>{
+    maps=['concourse','railcar','terminus','cobbles'].map(name=>{
       const map=loader.load(new URL('../assets/memories/'+name+'.jpg',import.meta.url).href);
       map.colorSpace=T.SRGBColorSpace;
       map.anisotropy=8;
@@ -39,17 +39,17 @@ function vault(){
   return geo;
 }
 
-function concourse(set,photo){
+function concourse(set,photo,cobbles){
   const {scene,camera,group,mesh}=set;
   const hall=group(0,0,0);
   const mirror=new T.PerspectiveCamera();
   const target=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace});
   const reflectedView=new T.Matrix4();
   const engine=new T.Vector3();
-  const uniforms={engine:{value:engine},photo:{value:photo},pool:{value:target.texture},reflectedView:{value:reflectedView}};
+  const uniforms={engine:{value:engine},photo:{value:cobbles},pool:{value:target.texture},reflectedView:{value:reflectedView}};
   function surface(floor){
     return new T.ShaderMaterial({
-      uniforms:floor?uniforms:{photo:uniforms.photo},defines:floor?{PLATFORM:1}:{},
+      uniforms:floor?uniforms:{photo:{value:photo}},defines:floor?{PLATFORM:1}:{},
       side:T.DoubleSide,toneMapped:false,
       vertexShader:`varying vec3 v;
         void main(){
@@ -67,11 +67,14 @@ function concourse(set,photo){
         void main(){
           vec2 uv=(vec2(${cx}.,${height-cy}.)+vec2(v.x,v.y-${eye})*${focal}./-v.z)/vec2(${width}.,${height}.);
           vec3 color=texture2D(photo,uv).rgb;
+          // Restore local contrast lost to filtering on high-density displays.
+          vec3 low=textureLod(photo,uv,1.35).rgb;
+          color+=clamp((color-low)*.24,-.18*color,.14*color);
           #ifdef PLATFORM
             vec4 clip=reflectedView*vec4(v,1.);
             vec2 st=clip.xy/clip.w*.5+.5;
             float wet=smoothstep(.02,.32,color.b);
-            float rough=.013-.008*wet;
+            float rough=.011-.009*wet;
             vec2 p=v.xz;
             float ripple=hash(floor(p*vec2(4.,63.)))+hash(floor(p*53.))-1.;
             st+=vec2(.16,1.)*rough*ripple;
@@ -81,7 +84,7 @@ function concourse(set,photo){
               image+=.17*(texture2D(pool,st+offset)+texture2D(pool,st-offset));
             }
             // Preserve the high frequency snow and specular texture between puddles.
-            float gloss=(.30+.54*wet)*smoothstep(0.,.04,1.-st.y);
+            float gloss=(.16+.54*wet)*smoothstep(0.,.04,1.-st.y);
             color=color*(1.-image.a*gloss)+image.rgb*gloss;
 
             // The two headlamps travel over the slush. Stretch the highlights
@@ -146,33 +149,68 @@ function stationClock(set,details){
     rod(bronze,[s*.63,1.12,-.2],[s*.63,1.58,-.2],.07,clock);
   }
   glow(0,0,.16,5.6,0xffbb6a,.14,clock);
-  const second=group(0,0,.05,clock);
-  box(paint(0xac2115),0,.38,0,.021,1.24,.02,second);
-  return {second,clock};
+  // The brass bezel surrounds a photographed dial with fixed hands.
+  // Cover the whole printed face, retaining the original metalwork.
+  const face=set.canvasTexture(512,512,c=>{
+    c.translate(256,256);
+    const light=c.createRadialGradient(-22,-18,20,0,0,256);
+    light.addColorStop(0,'#ffe2ad');
+    light.addColorStop(.8,'#eabe85');
+    light.addColorStop(1,'#946239');
+    c.fillStyle=light;
+    c.fillRect(-256,-256,512,512);
+    c.fillStyle='#2c211b';
+    c.font='bold 59px Georgia, serif';
+    c.textAlign='center';
+    c.textBaseline='middle';
+    for(let i=0;i<60;i++){
+      const a=i*Math.PI/30;
+      c.save();
+      c.rotate(a);
+      if(i%5)c.fillRect(-1.5,-247,3,9);
+      else c.fillRect(-3,-247,6,18);
+      c.restore();
+      if(i%5===0)c.fillText(i/5||12,188*Math.sin(a),-188*Math.cos(a)+3);
+    }
+  });
+  mesh(new T.CircleGeometry(1.04,96),new T.MeshBasicMaterial({map:face,toneMapped:false}),0,0,.012,clock);
+  const ink=set.lit(0x241d19);
+  const hour=group(0,0,.03,clock),minute=group(0,0,.05,clock),second=group(0,0,.07,clock);
+  box(ink,0,.245,0,.072,.69,.012,hour);
+  box(ink,0,.365,0,.045,.94,.012,minute);
+  box(set.lit(0x942516),0,.35,0,.019,1.14,.012,second);
+  mesh(new T.CircleGeometry(.075,32),ink,0,0,.085,clock);
+  function sync(now){
+    const minutes=now.getMinutes()+now.getSeconds()/60;
+    hour.rotation.z=-Math.PI/6*(now.getHours()%12+minutes/60);
+    minute.rotation.z=-Math.PI/30*minutes;
+    second.rotation.z=-Math.PI/30*now.getSeconds();
+  }
+  return {sync,clock};
 }
 
 export function glassStation(){
   stationReady();
-  const [photo,atlas,details]=maps;
+  const [photo,atlas,details,cobbles]=maps;
   const set=miniature(46);
   const {scene,camera,place,motes}=set;
   scene.fog=new T.FogExp2(0x7997b9,.016);
   scene.add(new T.HemisphereLight(0xb4d9ff,0x687d9a,1.46));
   place(new T.DirectionalLight(0xc0e0ff,2.6),-3,8,-6);
   place(new T.DirectionalLight(0xffb467,1.7),-9,1,4);
-  const engine=concourse(set,photo);
+  const engine=concourse(set,photo,cobbles);
   const drive=suspendedRailway(set,atlas,details,photo);
-  const {second,clock}=stationClock(set,details);
+  const {sync,clock}=stationClock(set,details);
   const steam=[[-9,0,-15],[9,0,-23],[-8,.1,-33],[5,.1,-44]].map(([x,y,z],i)=>{
     const mist=place(plume(true,i*17.4),x,y,z);
     mist.scale.set(8,4+i*.6,1);
     return mist.material.uniforms.clock;
   });
   const snow=motes(1150,20,0xb5cde2,r=>[r()*23-11.5,r()*17,-2-r()*35]);
-  set.animate=time=>{
+  set.animate=(time,now=new Date())=>{
     snow.value=time;
     for(const timer of steam)timer.value=time*.32;
-    second.rotation.z=-Math.PI*(.42+time/30);
+    sync(now);
 
     // Keep the track in view as the train approaches in a portrait crop.
     const aspect=camera.aspect;

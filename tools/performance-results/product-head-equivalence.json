@@ -1,0 +1,20 @@
+{
+  "region": [
+    550,
+    230,
+    920,
+    890
+  ],
+  "meanRGBError": [
+    0.16956183456183457,
+    0.153992628992629,
+    0.14999590499590498
+  ],
+  "rmsRGBError": [
+    0.4932509283280451,
+    0.45806540452637856,
+    0.44887246126988734
+  ],
+  "maximumChannelError": 6,
+  "note": "8-bit screenshot comparison of the head, panes, neck and central torso, excluding text reveals. CPU/GPU floating-point rounding and grain differ slightly."
+}

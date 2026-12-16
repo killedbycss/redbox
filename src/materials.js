@@ -1,4 +1,4 @@
-import {applySkin,skinShadows} from './skin.js';
+import {applySkin,skinShadows} from './skin.js?v=product-3';
 import * as THREE from '../vendor/three.module.js';
 
 const grain = `
@@ -34,6 +34,7 @@ export function textureClay(sculpture, glass, cubeCenter) {
   });
   for (const material of materials) {
     material.onBeforeCompile = shader => {
+      material.userData.headMotion?.(shader);
       applySkin(shader);
       shader.uniforms.acrylicAmount = glass;
       shader.uniforms.cubeCenter = { value: cubeCenter };
@@ -105,11 +106,14 @@ export function createAcrylic(texture, lens = null) {
       uniform vec3 pigment;
       #ifdef FIGURE_WINDOW
         uniform sampler2D figureImage;
+        uniform vec4 figureFrame;
         #ifdef PORTRAIT
           uniform sampler2D portrait;
           uniform vec4 portraitFrame;
           uniform bool hasPortrait;
-          uniform vec2 neckBlend;
+          #ifdef BEARD
+            uniform vec2 beardDirection;
+          #endif
         #endif
         uniform vec3 paneColor;
         uniform float reveal;
@@ -129,6 +133,63 @@ export function createAcrylic(texture, lens = null) {
                     +texture2D(imageMap,uv-vec2(0.0,stepUV.y));
           return .54*centre+.115*sides;
         }
+
+        #ifdef PORTRAIT
+          // Distance to the silhouette along a horizontal scan line. Only
+          // used between the two outlines, within a narrow band at the neck.
+          float contour(sampler2D imageMap, vec2 at, float dx, float alpha) {
+            // Search at most 7.5% of the cropped portrait width. Retain the
+            // bracketing alpha values for subpixel interpolation on HiDPI.
+            vec2 inside=alpha>.5 ? vec2(0.,alpha) : vec2(-.075,1.);
+            vec2 outside=alpha>.5 ? vec2(.075,0.) : vec2(0.,alpha);
+            for(int i=0;i<5;i++){
+              float mid=(inside.x+outside.x)*.5;
+              float a=texture2D(imageMap,at+vec2(mid*dx,0.)).a;
+              if(a>.5)inside=vec2(mid,a);
+              else outside=vec2(mid,a);
+            }
+            return mix(inside.x,outside.x,(inside.y-.5)/(inside.y-outside.y));
+          }
+
+          vec4 joinNeck(vec2 uv, vec2 q, vec4 body, vec4 head) {
+            // Use the actual lower edge of the pane, including foreshortening.
+            // The first few pixels always belong to the continuous figure.
+            if(q.y>=.345)return head;
+            float rim=cubePoint.y+.625;
+            float sideRoom=.585-abs(cubePoint.x);
+            // A vertical edge can cross the nape before the lower rim.
+            // Extend the join there only across the silhouette difference,
+            // leaving the hard cut through the face and jaw intact.
+            float sideFade=smoothstep(.024,.144,sideRoom);
+            float outline=smoothstep(0.,.7,abs(body.a-head.a));
+            float top=mix(.263,.345,outline);
+            float t=smoothstep(.008,.173,rim);
+            t*=mix(sideFade,1.,smoothstep(top-.078,top,q.y));
+            #ifdef BEARD
+              float front=smoothstep(.1,.95,beardDirection.y);
+              float side=(q.x-.5)*clamp(2.6*beardDirection.x,-1.,1.);
+              float beard=smoothstep(.01,.088,side+.126*front);
+              t=mix(t,1.,beard);
+            #endif
+            if(t<=0.)return body;
+            if(t>=1.)return head;
+            vec4 result=mix(body,head,t);
+            if(abs(body.a-head.a)>.035){
+              float dx=q.x<.5 ? -1. : 1.;
+              float d0=contour(figureImage,(uv-figureFrame.xy)*figureFrame.zw+.5,dx/portraitFrame.z*figureFrame.z,body.a);
+              float d1=contour(portrait,q,dx,head.a);
+              float pixel=portraitFrame.z/resolution.x;
+              float signedDistance=mix(d0,d1,t);
+              float coverage=smoothstep(-1.25*pixel,1.25*pixel,signedDistance);
+              // Keep the original subpixel coverage at both ends of the join.
+              coverage=mix(result.a,coverage,smoothstep(0.,.12,min(t,1.-t)));
+              // Reassociate the premultiplied colour with the single
+              // interpolated contour so a second translucent edge cannot form.
+              result*=coverage/max(result.a,.001);
+            }
+            return result;
+          }
+        #endif
       #endif
       vec3 scatter(vec2 uv, vec2 blur) {
         vec3 color = texture2D(backdrop, uv).rgb * .36;
@@ -145,9 +206,10 @@ export function createAcrylic(texture, lens = null) {
       }
 
       void main() {
-        vec3 red = vec3(1.0, 0.0, 0.0);
+        vec3 red = mix(vec3(.468,.0027,.0319),vec3(.672,.0887,.082),clamp(.5+.4*(cubePoint.z-cubePoint.x)/.625,0.,1.));
         if (glass <= 0.0) {
           gl_FragColor = vec4(red, 1.0);
+          #include <colorspace_fragment>
           return;
         }
         vec3 facets = normalize(localNormal);
@@ -161,7 +223,8 @@ export function createAcrylic(texture, lens = null) {
         #ifdef SMOKED
           // A single attenuated ray through smoked glass. Broad taps on
           // the silhouette produced a second outline on the bright sky.
-          vec3 through=texture2D(backdrop,uv+vec2(etching,high)*.34/resolution).rgb;
+          vec2 smokeStep=vec2(1.7+.8*haze)/resolution;
+          vec3 through=scatter(uv+vec2(etching,high)*.45/resolution,smokeStep);
           through=mix(through,sqrt(max(through,vec3(0.))),.43);
         #else
           #ifdef FIGURE_WINDOW
@@ -184,12 +247,15 @@ export function createAcrylic(texture, lens = null) {
           + scatterLight + vec3(.83, .51, .45) * sheen;
         #ifdef SMOKED
           float rim=pow(clamp(max(abs(cubePoint.y)/.625,abs(cubePoint.z)/.585),0.,1.),12.);
-          acrylic=vec3(.003,.004,.007)+through*vec3(.076,.085,.107)
-            +(.003+.012*rim+.004*upperGlow)*(.5+haze)+vec3(.016,.021,.024)*sheen;
+          acrylic=vec3(.003,.004,.007)+through*vec3(.058,.067,.088)
+            +(.004+.009*rim+.005*upperGlow)*(.5+haze)+vec3(.016,.021,.024)*sheen;
         #else
           float ivory=dot(weights,vec3(.56,.91,.75))*(.91+.10*haze)+.06*upperGlow;
-          float front=abs(cubePoint.x)/.585+.06*haze;
-          float dye=smoothstep(1.08-1.35*contact,1.33-1.35*contact,front);
+          vec2 faceUV=weights.z>.5?cubePoint.xy:weights.x>.5?cubePoint.zy:cubePoint.xz;
+          faceUV=clamp(faceUV/1.25+.5,0.,.9999);
+          vec2 cell=floor(vec2(faceUV.x,1.-faceUV.y)*12.);
+          float order=(cell.x+cell.y)/22.;
+          float dye=smoothstep(order,order+.025,contact*1.08-.025);
           acrylic=mix(vec3(ivory)+through*.085,acrylic,contact>=1.?1.:dye);
         #endif
         acrylic *= 1.0 + etching * .10 + high * .06;
@@ -197,12 +263,14 @@ export function createAcrylic(texture, lens = null) {
           float edge=smoothstep(.68,1.0,max(abs(cubePoint.x)/.585,abs(cubePoint.y)/.625));
           float frost=surfaceGrain(cubePoint,54.0);
           vec2 diffusion=pixelScale*(.0019+.00085*edge+.00042*haze);
-          vec4 figure=frosted(figureImage,uv,diffusion);
+          // The hero stays sharp behind his black lens.
+          vec2 figureUV=(uv-figureFrame.xy)*figureFrame.zw+.5;
+          vec4 figure=any(lessThan(figureUV,vec2(0.)))||any(greaterThan(figureUV,vec2(1.)))?vec4(0.):texture2D(figureImage,figureUV);
           #ifdef PORTRAIT
             if(hasPortrait) {
               vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+.5;
-              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw*.46);
-              figure=mix(figure,bust,smoothstep(neckBlend.x,neckBlend.y,q.y));
+              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw*1.15);
+              figure=joinNeck(uv,q,figure,bust);
             }
           #endif
           // Both render targets use premultiplied colour.
@@ -211,16 +279,25 @@ export function createAcrylic(texture, lens = null) {
           glassColor*=1.0+.07*etching+.042*high;
           vec3 veil=glassColor*(.12+.06*edge)+vec3(.012+.008*upperGlow+.006*frost);
           vec3 lensColor=figure.rgb*vec3(.945,.84,.81)+veil*figure.a+glassColor*(1.-figure.a);
+          bool blackLens=dot(paneColor,paneColor)<.00001;
+          if(blackLens)lensColor=figure.rgb+glassColor*(1.-figure.a);
           #ifdef PORTRAIT
             if(hasPortrait){
               // Keep the red material at the perimeter and neutralise its
               // colour cast in the viewing area around the painted head.
-              vec3 filtered=figure.rgb*vec3(.99,.975,.966)+veil*figure.a*.32+glassColor*(1.-figure.a);
+              vec3 filtered=figure.rgb*mix(vec3(.99,.975,.966),paneColor*.38+vec3(.69),.32)+veil*figure.a*.54+glassColor*(1.-figure.a);
               lensColor=mix(filtered,lensColor,.62*edge);
             }
           #endif
           lensColor+=vec3(.045,.026,.02)*smoothstep(.973,1.,edge)*(.44+.56*upperGlow);
-          lensColor*=1.0+(.020*frost+.015*etching+.011*haze)*figure.a;
+          if(!blackLens)lensColor*=1.0+(.020*frost+.015*etching+.011*haze)*figure.a;
+          #ifdef PORTRAIT
+            if(hasPortrait && cubePoint.y<-.545){
+              // Under the neck the lit rim would read as a horizontal seam.
+              float collar=(1.-smoothstep(-.625,-.545,cubePoint.y))*smoothstep(.8,1.,figure.a);
+              lensColor=mix(lensColor,figure.rgb,collar);
+            }
+          #endif
           acrylic = mix(acrylic, lensColor, reveal);
         #endif
         gl_FragColor = vec4(acrylic, 1.0);

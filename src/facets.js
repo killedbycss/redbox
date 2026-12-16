@@ -1,9 +1,9 @@
-import { createGallery } from './portrait-gallery.js?v=portraits-8';
+import { createGallery } from './portrait-gallery.js?v=product-3';
 import * as THREE from '../vendor/three.module.js';
-import { createAcrylic } from './materials.js?v=portraits-8';
-import { smooth } from './story.js';
+import { createAcrylic } from './materials.js?v=product-3';
+import { smooth } from './story.js?v=product-3';
 
-export function createFacets(center,width,height,acrylic,figureTexture,faceAngle) {
+export function createFacets(center,width,height,acrylic,figureTexture,faceAngle,figureFrame=new THREE.Vector4(.5,.5,1,1)) {
   const group = new THREE.Group();
   group.position.copy(center);
   group.visible = false;
@@ -16,6 +16,7 @@ export function createFacets(center,width,height,acrylic,figureTexture,faceAngle
   function pane(color) {
     const material = createAcrylic(acrylic.uniforms.backdrop.value,{
       figureImage:{value:figureTexture},
+      figureFrame:{value:figureFrame},
       reveal:{value:0},paneColor:{value:new THREE.Color(color)},
     });
     material.side = THREE.DoubleSide;
@@ -87,6 +88,14 @@ export function createFacets(center,width,height,acrylic,figureTexture,faceAngle
         } else mesh.visible=collapse<1;
       });
     });
+    // The black lens becomes the room before the hand rises for the snap.
+    // The figure texture uses the same warm studio throughout this expansion.
+    const black=ring.find(lens=>lens.slot===2).mesh;
+    const expansionToRoom=smooth(finale/.16);
+    if(expansionToRoom>0){
+      black.scale.setScalar(1+95*expansionToRoom);
+      black.renderOrder=8;
+    }else black.renderOrder=2;
     if(u>.30 && finale<.45) {
       group.updateMatrixWorld(true);
       gallery.draw(renderer,camera,group.position);

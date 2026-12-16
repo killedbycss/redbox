@@ -83,10 +83,6 @@ def refit(name,pos,role):
         move(0,7.25,.258,.184,0,-.038,.049)
         move(.26,7.58,.152,.118,.018,.017,-.019)
         Y+=.012*np.tanh((y-7.536)/.016)*at(.066,7.54,.185,.073)
-        if role=='Hair':
-            top=np.clip((y-8.55)/.37,0,1)
-            X+=top*(.10*np.sin((y-8.5)*3.03)+.026*np.sin(7*z+5*x))
-            Y+=top*(.052*np.sin(x*8.6+z*2.1)+.024*np.sin(y*17+x*23))
     elif name=='aster':
         move(.305,8.204,.235,.12,.014,-.008,.011)
         move(.415,7.925,.25,.23,.008,.012,-.047)
@@ -104,9 +100,6 @@ def refit(name,pos,role):
         move(.13,7.85,.106,.099,.019,.008,-.023)
         move(.305,8.208,.171,.081,.014,0,.016)
         Y-=.061*(a-.29)*at(.319,8.208,.278,.118)
-        if role=='Hair':
-            X+=np.sin(16*y+z*8)*.051*np.clip((y-8.42)*4,0,1)
-            Y+=.042*np.sin(13*x+z*6)*np.clip((y-8.4)*3,0,1)
     elif name=='dostoevsky':
         move(.36,7.72,.169,.163,-.012,-.008,-.041)
         move(.265,8.321,.19,.094,-.02,.016,.039)
@@ -127,10 +120,6 @@ def refit(name,pos,role):
         if role=='Frames':
             X*=1.09
             Y+=.036*x+.22*(y-8.2)
-        if role=='Hair':
-            fringe=np.clip((y-8.48)/.17,0,1)*np.clip((9.38-y)/.36,0,1)*face
-            X-=.164*fringe
-            Y-=fringe*(.169+.116*np.sin(x*5.6+.3))
     elif name=='pasternak':
         move(.42,7.987,.231,.21,.011,.012,.039)
         move(.45,7.718,.186,.164,-.015,.004,.032)
@@ -141,13 +130,24 @@ def refit(name,pos,role):
         Y+=.115*(a-.221)*at(.294,8.37,.271,.126)
     elif name=='socrates':
         move(.18,7.904,.158,.142,-.025,.024,.006)
-        move(.038,8.162,.122,.198,0,0,-.021)
-        move(.253,8.342,.22,.103,-.009,.015,.057)
+        # Carry the glabella into the bridge instead of recessing the
+        # nasion behind the medial corners of both eyes.
+        move(0,8.218,.166,.164,0,0,.111)
+        move(.117,8.153,.112,.124,0,0,.033)
+        move(.253,8.342,.22,.103,-.009,.009,.009)
         move(.352,8.207,.192,.118,.007,.01,.041)
         move(.31,7.928,.163,.172,.021,.006,.054)
         if role=='Hair':
             t=np.clip((7.56-y)/1.15,0,1)
-            X+=t*(.062*np.sin(11*y+z*6)+x*.34)
-            Z+=.08*t*np.cos(15*x+7*y)
+            X+=t*(.019*np.sin(9*y+z*6)+x*.27)
+            Z+=.025*t*np.cos(12*x+6*y)
             Y-=.184*t
+    if name!='socrates':
+        # Soften the occipital transition, taper the nape, round the cranium.
+        rear=np.clip((.56-z)/.72,0,1)
+        Z-=rear*np.exp(-((y-8.55)/.56)**2)*.061
+        Z+=rear*np.exp(-((y-7.2)/.46)**2)*.089
+        X*=1-.052*np.exp(-((y-7.16)/.42)**2)*(1-face)
+        X*=1+.032*np.exp(-((y-8.73)/.41)**2)*(1-face)
+        Y-=.06*np.exp(-((y-9.42)/.37)**2)
     return np.column_stack((X,Y,Z))

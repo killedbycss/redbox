@@ -1,4 +1,5 @@
 import * as T from '../vendor/three.module.js';
+import {budget} from './quality.js?v=product-3';
 
 export function roomTextures(){
   const loader=new T.TextureLoader(),tiles=[];
@@ -35,7 +36,7 @@ export function lightRoom(scene,architecture,chair,platform,key,finishes,materia
   const main=new T.DirectionalLight(0xffd39b,10.1);
   main.position.set(-10,15,-12);
   main.castShadow=true;
-  main.shadow.mapSize.set(2048,2048);
+  main.shadow.mapSize.set(budget.shadow,budget.shadow);
   Object.assign(main.shadow.camera,{left:-19,right:19,top:15,bottom:-15,near:.1,far:52});
   main.shadow.camera.updateProjectionMatrix();
   main.shadow.bias=-.00025;

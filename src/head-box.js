@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 
-export const boxWidth=1.17, boxHeight=1.25;
+export const boxWidth=1.25, boxHeight=1.25;
 export const headCenter=new T.Vector3(-.15,2.706,-.028);
 export const boxGeometry=()=>new RoundedBoxGeometry(boxWidth,boxHeight,boxWidth,4,.015);
 

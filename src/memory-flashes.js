@@ -1,4 +1,4 @@
-import {plume,turbulence} from './memory-plume.js';
+import {plume,turbulence} from './memory-plume.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 
 // The emitter, moving pulse and impact share a coordinate system measured

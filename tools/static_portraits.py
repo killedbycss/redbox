@@ -1,10 +1,11 @@
 """Generate static portrait GLBs from the project cage with NumPy."""
 from pathlib import Path
-import math, random
+import math, random, sys
 from math import sin, cos, pi
 import json, struct
 import numpy as np
 from portrait_shape import refit
+from portrait_hair import groom, coat
 
 
 project = Path(__file__).resolve().parents[1]
@@ -15,7 +16,7 @@ cage = np.load(project/'tools'/'figure-cage.npz')
 studies = {
     'tsoi': (1.06,.954,-.048,.003,.17,.026),
     'aster': (1.11,1.188,.081,.038,-.085,-.03),
-    'socrates': (1.133,1.09,-.067,.079,-.085,-.14),
+    'socrates': (1.133,1.09,-.021,.043,-.085,-.14),
     'musk': (1.086,1.133,.016,.028,.012,-.04),
     'dostoevsky': (.986,.97,.071,.078,-.09,.005),
     'pasternak': (.985,.963,.091,.065,-.112,.083),
@@ -137,7 +138,7 @@ def complexion(pos,ao):
         # Close-trimmed beard follows the jaw, with finer stubble over the lips.
         hairline=7.396+.537*np.clip(a/.72,0,1)**2
         beard=np.clip((hairline-y)/.09+.55,0,1)*np.clip((z-.62)/.26,0,1)*np.clip((y-6.88)/.17,0,1)
-        beard*=.63+.23*np.sin(x*221+y*127+np.cos(x*109))
+        beard*=.64+.048*np.sin(x*221+y*127+np.cos(x*109))
         rgb=rgb*(1-beard[:,None])+linear('4b3022')*beard[:,None]
     if idx in (1,6):
         stubble=patch(.083,7.24,.324,.157)*forward
@@ -342,6 +343,7 @@ def strand(points,r,m,tip=.07,grooves=.04):
         surface('Fibre',ribbon,np.stack([ii,ii+1,ii+3,ii+2],axis=1),hair,2)
 
 for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
+    if len(sys.argv)>1 and name not in sys.argv[1:]: continue
     parts=[]
     streams=[]
     rng=random.Random(52+idx)
@@ -357,7 +359,7 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
     front=np.clip((z-.76)/.55,0,1)
     eye=bell((a-.296)/.21)*bell((y-8.21)/.124)*front
     p[:,0]*=1+(width-1)*bell((y-8.35)/1.3)+(jaw-1)*bell((y-7.5)/.46)
-    p[:,0]+=(.105 if idx==2 else -.023)*np.sign(x)*front*bell((y-7.91)/.155)*bell((a-.14)/.10)
+    p[:,0]+=(.057 if idx==2 else -.023)*np.sign(x)*front*bell((y-7.91)/.155)*bell((a-.14)/.10)
     p[:,1]+=eye*(tilt*(a-.29)-(y-8.215)*[.21,.11,.09,.19,.14,.1,.12][idx])
     p[:,1]-=chin*front*bell((y-7.16)/.54)
     p[:,1]+=(.019 if idx==3 else -.019)*front*bell((a-.31)/.14)*bell((y-7.56)/.16)
@@ -388,7 +390,7 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
         for level in (8.58,8.68,8.77):
             p[:,2]-=.014*front*bell((y-level-.028*np.cos(x*9))/.024)*bell(x/.51)
     # Nose bridge, philtrum, chin pad and the underside of the jaw.
-    p[:,2]+=front*(bell(x/.12)*bell((y-8.16)/.25)*[-.047,.03,-.11,.012,.06,.086,-.016][idx]
+    p[:,2]+=front*(bell(x/.12)*bell((y-8.16)/.25)*[-.047,.03,-.015,.012,.06,.086,-.016][idx]
         +bell(x/.27)*bell((y-7.23)/.14)*[.016,-.027,.028,.066,-.02,.013,.054][idx]
         -bell((a-.43)/.165)*bell((y-7.66)/.18)*[.04,0,.024,0,.062,.09,.041][idx])
     p[:,1]+=front*bell(x/.175)*bell((y-7.82)/.19)*[.01,-.044,.09,.012,-.046,-.074,.018][idx]
@@ -416,6 +418,31 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
     extent=np.interp(y,[6.7,6.9,7.15,7.5,7.8],[.76,.98,1.12,1.16,1.19])
     p[:,0]+=neck*(offset+x*(extent-1))
     p[:,2]-=neck*.181*np.clip((.84-z),0,1)
+    if name!='socrates':
+        # Keep the jaw centred, ease the zygomatic planes into the cheeks.
+        p[:,0]-=neck*offset
+        p[:,0]-=np.sign(x)*cheek*[.056,.05,0,.032,.013,.008,.025][idx]
+        p[:,0]+=np.sign(x)*bell((a-.46)/.23)*bell((y-7.55)/.3)*front*[.042,.018,0,.002,.032,.061,.032][idx]
+        p[:,2]-=front*bell(x/.41)*bell((y-7.46)/.32)*[.048,.062,0,.046,0,.038,.037][idx]
+        p[:,2]-=front*bell(x/.135)*bell((y-7.96)/.24)*[.008,.044,0,.014,.019,.054,.011][idx]
+        p[:,1]-=front*bell((a-.29)/.12)*bell((y-7.55)/.16)*[0,.05,0,.011,0,0,.017][idx]
+        # Re-seat the auricle relative to the original meatus. Preserve the
+        # helix and tragus independently from skull width and mandibular scale.
+        def smooth(t):
+            t=np.clip(t,0,1)
+            return t*t*(3-2*t)
+        ear=smooth((a-.584)/.146)*smooth((.324-abs(z-.485))/.116)*smooth((.412-abs(y-8.048))/.146)
+        h=y-8.054
+        d=z-.49
+        lift,flare,scale,angle=[
+          (.012,.74,.95,.08),(-.006,.82,1.01,.12),(0,1,1,0),
+          (.016,.72,.95,.095),(-.039,.795,1.085,.12),(-.015,.91,1.045,.18),(.007,.74,.97,.095)][idx]
+        rim=bell((h-.155)/.119)*bell((d+.074)/.11)
+        lobe=bell((h+.215)/.091)
+        bowl=bell((h+.006)/.09)*bell(d/.068)
+        target=np.column_stack((np.sign(x)*(.683*width+(a-.664)*(flare+.072)+.015*rim-.017*bowl-.005*lobe),
+            8.054+lift+h*scale+.027*d+.012*rim+.028*lobe,.49+d*1.06-angle*h+.024*lobe))
+        p+=ear[:,None]*(target-p)
     p[:,1]=np.maximum(5.91,p[:,1])
     quads=cage['quads']
     faces=quads[(y[quads].max(axis=1)>5.91)]
@@ -438,14 +465,6 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
         xx=.302*width*s
         ez=[1.474,1.486,1.465,1.485,1.431,1.445,1.48][idx]
         eye_surface(xx,ez)
-        arch=[.018,.062,-.008,.024,.054,.045,.016][idx]
-        for j in range(0 if idx in (3,4) else 8):
-            line=[]
-            for t in np.linspace(0,1,8):
-                u=s*(.094+.479*t+.026*sin(j*3+t))*width
-                v=8.327+.04*sin(t*pi)+arch*sin(t*2.38)+tilt*(t-.5)*.26-.04*t*t+.011*(j-3.5)*(1-t)+.006*sin(4*t+idx+j)*s
-                line.append((u,v,depth(u,v)+.004+.006*sin(j*3+t*7)))
-            strand(line,[.011,.008,.012,.007,.011,.012,.009][idx],hair,.02)
         if idx in (1,6):
             # Rounded wire rims and the heavier rectangular acetate frames.
             ring=[]
@@ -457,180 +476,113 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
             strand(ring,.029 if idx==6 else .019,ink,1,0)
             strand([(s*.632,8.27,1.574),(s*.76,8.25,1.19),(s*.805,8.26,.49),(s*.8,8.135,.35)],.029,ink,1,0)
     if idx in (1,6):strand([(-.087,8.267,1.668),(0,8.292,1.69),(.087,8.267,1.668)],.023,ink,1,0)
-    # Continuous sculpted hair from crown to nape. The valleys bend across
-    # the surface with the parting. A tucked edge seats it against the skull.
-    def scalp(a,t):
-        temple=abs(math.atan2(sin(a),cos(a)))
-        edge=np.interp(temple,[0,.39,.78,1.14,1.32,1.56,1.91,2.38,pi],
-                      [1.04,.96,.92,1.36,1.75,1.50,1.81,2.27,2.5])
-        edge+=[.29,-.02,0,-.10,0,-.015,.14][idx]*max(0,cos(a))
-        edge+=.03*sin(12*a)+.046*sin(5*a+.7)
-        start=0
-        if idx==3:
-            edge-=.17*bell((temple-.72)/.25)
-        if idx==1:
-            edge-=.374*bell((temple-.50)/.86)
-        if idx==6:
-            edge+=.09*bell((temple-1.4)/.42)
-        if idx in (2,4):
+    if name!='socrates':
+        groom(name,width,parts[0][0],surface,hair,streams,idx)
+    else:
+        # Continuous sculpted hair from crown to nape. The valleys bend across
+        # the surface with the parting. A tucked edge seats it against the skull.
+        def scalp(a,t):
+            temple=abs(math.atan2(sin(a),cos(a)))
+            edge=np.interp(temple,[0,.39,.78,1.14,1.32,1.56,1.91,2.38,pi],
+                          [1.04,.96,.92,1.36,1.75,1.50,1.81,2.27,2.5])
+            edge+=.03*sin(12*a)+.046*sin(5*a+.7)
             start=1.02+.27*sin(2*a)**2+.055*sin(8*a)
             edge+=.17
-        wave=[.158,.018,.056,.05,.022,.064,.044][idx]
-        u=start+(edge-start)*t
-        part=[.16,-.35,.0,-.48,0,-.69,.64][idx]
-        b=a+part*(1-t)**2+wave*sin(8*t+3*a)*sin(t*pi)
-        loft=[.139,-.024,.071,.025,.011,.027,.105][idx]
-        ruffle=wave*(.5*sin(6*a+9*t)+.26*sin(11*a-6*t))
-        ridge=.018*cos(29*a+2.4*sin(7*a+3*t))+.009*sin(61*a+.68*sin(16*t))
-        vol=(loft+ridge+ruffle)*sin(t*pi)**.6
-        vol+=.035*sin(t*pi)**.5
-        vol-=.123*t**22
-        if idx in (2,4):vol-=.106*(1-t)**10
-        return np.array([(.762*width+vol)*sin(u)*sin(b),
-                         8.346+(1.031+vol)*cos(u),
-                         .57+(1.041+vol)*sin(u)*cos(b)])
-    bald=idx in (2,4)
-    angles=np.linspace(1.125,2*pi-1.125,126) if bald else np.linspace(0,2*pi,196)
-    steps=34
-    haircap=[scalp(a,t) for a in angles for t in np.linspace(0,1,steps)]
-    faces=[(j,j+1,j+steps+1,j+steps) for j in range(len(haircap)-steps) if (j+1)%steps]
-    surface('Hair',haircap,faces,hair,steps)
-    # Asymmetrical overlapping lock ends at the temples and occiput.
-    for j in range(54 if not bald else 35):
-        a=angles[0]+(angles[-1]-angles[0])*(j+jitter(-.28,.28))/(54 if not bald else 35)
-        start=jitter(.07,.49) if not bald else .02
-        end=jitter(.89,.987)
-        line=[]
-        for t in np.linspace(start,end,9):
-            q=scalp(a+.038*sin(11*t+4*a),t)
-            n=q-[0,8.34,.57]
-            q+=n*(.019*sin(13*a+4*t)-.031)
-            line.append(q)
-        strand(line,jitter(.017,.029) if idx in (1,4) else jitter(.043,.082),hair,.035,.095)
-    if idx in (0,6):
-        for j in range(25):
-            x=(j-12)/16
-            fall=(.18 if idx==0 else -.01)+jitter(-.15,.115)+.116*cos(10*x)
-            dx=(-.24 if idx==0 else .32)*(.74+.37*sin(9*x))
-            strand([(x*.54,9.33,.73),(x+dx*.72,9.26-.43*x*x,1.148-.5*x*x),
-                    (x+dx*.5,9.01-.43*x*x,1.488-.51*x*x),(x,8.78-fall*.42,1.53-.44*x*x),
-                    (x+jitter(-.14,.12),8.59-fall,1.611-.58*x*x)],jitter(.046,.092),hair,.01,.13)
-    if idx==0:
-        # Long uneven side locks past the ears, loose crown and broken fringe.
-        for j in range(54):
-            a=1.14+j*.074
-            x,z=sin(a),cos(a)
-            strand([(x*.63,9.07,.51+.72*z),(x*.856,8.74,.54+1.04*z),
-                    (x*(.94+.05*sin(a*9)),8.21,.53+z*1.04),(x*.81-.075*cos(6*a),7.65+jitter(-.1,.13),.42+z*.84),
-                    (x*jitter(.64,.94)+.087*sin(8*a),7.25+jitter(-.24,.34),.31+jitter(.62,.89)*z)],jitter(.059,.129),hair,.016,.12)
-        for j in range(39):
-            x=j/25-.76
-            strand([(x*.45,9.24,.89),(x*.78-.094,9.52+jitter(-.11,.09)-.4*x*x,1.04),
-                    (x-.18,9.24-.37*x*x,1.32-.36*x*x),
-                    (x+.014,8.97-.3*x*x,1.463-.47*x*x),
-                    (x+jitter(-.156,.134),8.59+jitter(-.24,.22)+.094*sin(8*x),1.635-.58*x*x)],jitter(.05,.093),hair,.01,.16)
-    if idx==1:
-        # Stubble breaks up the edge at the chin, no projecting beard shell.
-        for j in range(78):
-            u=jitter(-.59,.59)
-            v=7.22+.317*abs(u)+jitter(-.073,.069)
-            w=depth(u,v)
-            strand([(u,v+.041,w-.025),(u,v,w+.016),(u*.98,v-.064,w-.007)],.011,hair)
-    if idx==5:
-        # Broad, wind-swept forelock breaking into waves behind the ear.
-        for j in range(39):
-            x=j/28-.67
-            crest=.088*cos(5*x-.48)+jitter(-.06,.068)
-            strand([(x,8.96-.295*x*x,1.35-.53*x*x),
-                    (x-.152,9.15-.36*x*x+crest,1.344-.52*x*x),
-                    (x-.253,9.31-.51*x*x+crest,1.14-.38*x*x),
-                    (x*.84-.31,9.395-.54*x*x+crest,.83),
-                    (x*.62-.38,9.29-.29*x*x,.39),
-                    (x*.6-.42,9.08-.42*x*x,.124)],jitter(.06,.097),hair,.05,.121)
-        for j in range(36):
-            a=1.28+.107*j
+            wave=.056
+            u=start+(edge-start)*t
+            b=a+wave*sin(8*t+3*a)*sin(t*pi)
+            loft=.071
+            ruffle=wave*(.5*sin(6*a+9*t)+.26*sin(11*a-6*t))
+            ridge=.018*cos(29*a+2.4*sin(7*a+3*t))+.009*sin(61*a+.68*sin(16*t))
+            vol=(loft+ridge+ruffle)*sin(t*pi)**.6
+            vol+=.035*sin(t*pi)**.5
+            vol-=.123*t**22
+            vol-=.106*(1-t)**10
+            return np.array([(.762*width+vol)*sin(u)*sin(b),
+                             8.346+(1.031+vol)*cos(u),
+                             .57+(1.041+vol)*sin(u)*cos(b)])
+        angles=np.linspace(1.125,2*pi-1.125,126)
+        steps=34
+        haircap=[scalp(a,t) for a in angles for t in np.linspace(0,1,steps)]
+        faces=[(j,j+1,j+steps+1,j+steps) for j in range(len(haircap)-steps) if (j+1)%steps]
+        surface('Hair',haircap,faces,hair,steps)
+        # Asymmetrical overlapping lock ends at the temples and occiput.
+        coat(np.array(haircap).reshape(len(angles),steps,3),True,surface,hair,streams,idx)
+        for j in range(35):
+            a=angles[0]+(angles[-1]-angles[0])*(j+jitter(-.28,.28))/(35)
+            start=.02
+            end=jitter(.89,.987)
             line=[]
-            for t in np.linspace(.22,.96,11):
-                q=scalp(a+.12*sin(10*t+3*a),t)
-                line.append(q+.043*(q-[0,8.34,.57])*sin(13*t+a))
-            strand(line,jitter(.056,.112),hair,.08,.088)
-    if idx==3:
-        for j in range(34):
-            x=j/26-.63
-            wave=-.065*cos(6*x)+jitter(-.058,.058)
-            strand([(x,8.99-.48*x*x+wave,1.298-.56*x*x),
-                    (x-.045,9.158-.48*x*x+wave,1.258-.55*x*x),
-                    (x-.135,9.342-.51*x*x+wave*.56,1.015-.31*x*x),
-                    (x*.76-.163,9.406-.56*x*x,.67),
-                    (x*.8-.164,9.312-.47*x*x,.22)],jitter(.038,.072),hair,.045,.084)
-        # Broken receding hairline, raised forelock and shorter side tufts.
-        for j in range(39):
-            x=jitter(-.79,.79)
-            h=.074*cos(11*x)+jitter(-.058,.051)
-            strand([(x,8.886-.18*x*x,1.443-.67*x*x),
-                    (x+.063,9.038-.22*x*x+h,1.457-.63*x*x),
-                    (x-.107,9.224-.118*x*x+h,1.269-.41*x*x),
-                    (x-.18,9.29-.396*x*x,.87)],jitter(.016,.035),hair,.066)
-    if idx==6:
-        for j in range(23):
-            x=j/17-.652
-            h=jitter(-.044,.084)
-            strand([(x*.5+.18,9.27,.626),
-                    (x*.8+.243,9.42-.48*x*x+h,1.06-.44*x*x),
-                    (x+.179,9.17-.46*x*x+h,1.36-.51*x*x),
-                    (x-.056,8.874-.38*x*x+h,1.551-.52*x*x),
-                    (x-.184,8.654-.174*x*x+h,1.602-.61*(x-.184)**2)],jitter(.04,.086),hair)
-    if idx==2:
+            for t in np.linspace(start,end,9):
+                q=scalp(a+.038*sin(11*t+4*a),t)
+                n=q-[0,8.34,.57]
+                q+=n*(.019*sin(13*a+4*t)-.031)
+                line.append(q)
+            strand(line,jitter(.043,.082),hair,.035,.095)
         # Short, interlocking curls. Offset each row and sink both ends.
-        for row in range(3 if bald else 4):
+        for row in range(3):
             for j in range(22):
                 a=1.19+(j+.53*(row%2))*.18+jitter(-.048,.048)
-                t0=(.13+.255*row if bald else .14+.192*row)+jitter(-.072,.072)
-                r=jitter(.045,.079) if idx in (1,2) else jitter(.029,.057)
+                t0=(.13+.255*row)+jitter(-.072,.072)
+                r=jitter(.025,.048)
                 line=[]
                 for t in np.linspace(0,1,10):
                     b=a+r*sin(9*t+row)
-                    q=scalp(b,min(.995,t0+t*(.36 if bald else .244)))
+                    q=scalp(b,min(.995,t0+t*.36))
                     d=q-[0,8.34,.57]
                     q+=d*(r*(sin(pi*t)*1.54-.45)+.025*cos(9*t))
-                    if idx==4:q[1]-=.246*t*t
                     line.append(q)
-                strand(line,r*1.16,hair,.24,.082)
-    if idx==5:
-        for j in range(17):
-            x=jitter(-.59,.64)
-            strand([(x,9.157,.997),(x+.14,9.128,1.355-.4*x*x),
-                    (x-.01,8.987,1.474-.47*x*x),(x-.18,8.821+jitter(-.13,.04),1.559-.5*x*x)],jitter(.016,.038),hair,.016)
+                strand(line,r*.92,hair,.12,.03)
     if idx in (2,4):
         # Continuous horseshoe around the mandible, with the lower layers
         # curling under it. Fluting follows the profile, including at the ears.
         def beard(t,k):
             side=abs(t)
-            arc=t*1.61
+            arc=t*1.67
             span={2:.763,4:.694}[idx]
             bottom={2:6.304,4:6.168}[idx]
             fall={2:.79,4:.98}[idx]
-            top=7.426+.59*side**1.66
+            top=7.448+.484*side**1.66
             top-=.048*math.exp(-((side-.23)/.16)**2)
             top+=.023*sin(27*t)+.012*sin(53*t)
             end=bottom+fall*side**1.54+.045*sin(17*t)
-            curl={2:.095,4:.045}[idx]
+            if idx==4:
+                top+=.025*(1-side)-.137*side**4
+                end+=.11-.19*sin(pi*side)**2
+            curl={2:.047,4:.022}[idx]
             phase=12*k+9*t+1.1*sin(12*t)
             u=arc*(1-.42*k*k)+curl*sin(phase)*sin(k*pi)
             volume=.048*sin(pi*k)+curl*cos(phase)+.012*sin(42*t+5*k)
-            volume-=.083*(1-k)**10+.153*k**7
+            volume-=.055*(1-k)**10+.122*k**7
+            if idx==4:u*=1+.42*k*k
             x=(span+volume)*sin(u)
             y=top+(end-top)*k
-            z=.817+(.749+volume)*cos(u)-.31*k*side**2
+            z=.845+(.781+volume)*cos(u)-.27*k*side**2
             return np.array([x,y,z])
 
         rows=24
         arcs=np.linspace(-1,1,128)
         shell=[beard(t,k) for t in arcs for k in np.linspace(0,1,rows)]
         quads=[(j,j+1,j+rows+1,j+rows) for j in range(len(shell)-rows) if (j+1)%rows]
+        if idx==4:
+            # The orbit looks into the back of the beard. Turn the tips
+            # under and bridge both sideburns to a recessed inner lining.
+            grid=np.array(shell).reshape(len(arcs),rows,3)
+            k=np.linspace(0,1,rows)[None,:]
+            lining=grid.copy()
+            lining[:,:,0]*=.68+.19*k
+            lining[:,:,1]+=.025+.06*k
+            lining[:,:,2]-=.093+.23*np.cos(arcs[:,None]*pi/2)**2
+            offset=len(shell)
+            shell.extend(lining.reshape(-1,3))
+            quads.extend([tuple(offset+i for i in reversed(q)) for q in quads])
+            ring=np.arange(offset).reshape(len(arcs),rows)
+            rim=np.r_[ring[0,:-1],ring[:-1,-1],ring[-1,:0:-1],ring[:0:-1,0]]
+            quads.extend((i,i+offset,j+offset,j) for i,j in zip(rim,np.roll(rim,-1)))
         surface('Beard',shell,quads,hair,rows)
-        for j in range(62):
-            t=(j-30.5)/31
+        coat(np.array(shell[:len(arcs)*rows]).reshape(len(arcs),rows,3),False,surface,hair,streams,idx)
+        for j in range(45):
+            t=(j-22)/22.5
             line=[]
             for k in np.linspace(.013,1,10):
                 q=beard(t,k)
@@ -638,7 +590,7 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
                 q[2]-=.028*cos(t*pi*.5)
                 q[0]-=.032*t
                 line.append(q)
-            strand(line,jitter(.032,.057),hair,.06,.08)
+            strand(line,jitter(.018,.032),hair,.06,.08)
         for side in (-1,1):
             for j in range(24):
                 line=[]
@@ -646,8 +598,9 @@ for idx,(name,(width,jaw,nose,brow,tilt,chin)) in enumerate(studies.items()):
                     x=side*(.006+.184*j/24+t*(.26+.048*j/24)+.007*sin(6*t+j))
                     y=7.626+.089*j/24-.064*t+.018*sin(t*pi)
                     y-=.205*(x/.4)**2
+                    if idx==4:y-=.008+.037*t
                     z=depth(x,y)+.034+.068*sin(t*pi)
                     line.append((x,y,z))
-                strand(line,.018 if idx==4 else .028,hair,.09)
+                strand(line,.015 if idx==4 else .019,hair,.035)
     export(name)
     print(name,flush=True)

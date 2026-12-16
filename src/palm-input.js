@@ -16,10 +16,14 @@ export function palmInput(){
     last=now;
     if(now<lock)return;
     const fire=(action,delay=410)=>{clear();lock=now+delay;return action;};
-    const hands=landmarks.map(describe);
+    const hands=landmarks.filter(points=>points.length===21&&points.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))).map(describe);
     if(stage==='clap'&&wide&&now-wide.time<700&&hands.length===1&&
-      (wide.close||Math.abs(hands[0].x-wide.center)<.083&&Math.abs(hands[0].y-wide.height)<.16))
-      return fire('clap',950);
+      (wide.close||Math.abs(hands[0].x-wide.center)<.083&&Math.abs(hands[0].y-wide.height)<.16)){
+      // Occlusion alone is not contact. Require a second centred observation
+      // unless both hands were already seen moving together.
+      wide.occludedAt??=now;
+      if(wide.close||now-wide.occludedAt>=65)return fire('clap',950);
+    }else if(wide)wide.occludedAt=undefined;
     if(!hands.length){history=[];spread=undefined;}
     if(history.length&&history[0].count!==hands.length)history=[];
     if(hands.length===2){
@@ -52,9 +56,10 @@ export function palmInput(){
     const hand=hands[0];
     if(!hand)return;
     if(hands.length===1&&(stage==='orbit'||stage==='snap')){
-      if(loaded&&now-loaded.time<440&&hand.contact>.56&&hand.fold<loaded.fold-.19)
+      if(loaded&&distance(hand,loaded)>=.22){loaded=undefined;history=[];}
+      if(loaded&&now-loaded.time<440&&distance(hand,loaded)<.22&&hand.contact>.56&&hand.fold<loaded.fold-.19)
         return fire('snap',1000);
-      if(hand.contact<.38&&hand.fold>.78)loaded={time:now,fold:hand.fold};
+      if(hand.contact<.38&&hand.fold>.78)loaded={time:now,fold:hand.fold,x:hand.x,y:hand.y};
     }
     history=history.filter(h=>now-h.time<670);
     for(const [index,current] of hands.entries()){

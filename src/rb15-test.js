@@ -1,13 +1,13 @@
-import {createRoomIntro} from './room-intro.js?v=20261215-gesture-22';
-import { createStory, smooth } from './story.js?v=room-5';
-import { createGestures } from './gestures.js';
-import { createHeadMotion } from './head-motion.js?v=20';
-import { createFacets } from './facets.js?v=24';
+import {createRoomIntro} from './room-intro.js?v=product-3';
+import { createStory, smooth } from './story.js?v=product-3';
+import { createGestures } from './gestures.js?v=product-3';
+import { createHeadMotion } from './head-motion.js?v=product-3';
+import { createFacets } from './facets.js?v=product-3';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js';
-import { createAcrylic, textureClay } from './materials.js?v=23';
-import { createMotion } from './motion.js';
+import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js?v=product-3';
+import { createAcrylic, textureClay } from './materials.js?v=product-3';
+import { createMotion } from './motion.js?v=product-3';
 const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 
 const root = document.querySelector('#experience');

@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {smooth} from './story.js';
+import {smooth} from './story.js?v=product-3';
 
 const V=T.Vector3,Q=T.Quaternion;
 const pos=bone=>bone.getWorldPosition(new V());

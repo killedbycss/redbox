@@ -1,11 +1,12 @@
-import {optics} from './memory-optics.js?v=night-2';
-import {paperDesk} from './paper-desk.js?v=night-2';
-import {glassStation,stationReady} from './glass-station.js?v=winter-1';
-import {foreground} from './memory-ground.js?v=night-2';
-import {lighting} from './memory-motion.js?v=20';
+import {optics} from './memory-optics.js?v=product-3';
+import {paperDesk,deskReady} from './paper-desk.js?v=product-3';
+import {budget} from './quality.js?v=product-3';
+import {glassStation,stationReady} from './glass-station.js?v=product-3';
+import {foreground} from './memory-ground.js?v=product-3';
+import {lighting} from './memory-motion.js?v=product-3';
 import * as T from '../vendor/three.module.js';
-import {model,atlas,projectionReady} from './memory-model.js?v=22';
-import {orbit} from './memory-orbit.js?v=20';
+import {model,atlas,projectionReady} from './memory-model.js?v=product-3';
+import {orbit} from './memory-orbit.js?v=product-3';
 
 
 export function createMemoryWorld(index,portrait=false){
@@ -19,7 +20,7 @@ export function createMemoryWorld(index,portrait=false){
 
 export function createMemoryWorlds(){
   const sets=[];
-  let portrait,gpu,lastFrame;
+  let portrait,gpu,lastFrame,lastTick,eager=false;
   const idle=globalThis.requestIdleCallback?.bind(globalThis)??(fn=>setTimeout(fn,100));
   function warm(index,vertical){
     idle(()=>{
@@ -45,9 +46,9 @@ export function createMemoryWorlds(){
     sets[0]?.dispose();
     sets[0]=lastFrame=undefined;
     portrait=vertical;
-    warm(0,vertical);
+    if(!eager)warm(0,vertical);
   }
-  const targets=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{samples:4,colorSpace:T.SRGBColorSpace}));
+  const targets=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{samples:budget.samples,colorSpace:T.SRGBColorSpace}));
   const output=new T.WebGLRenderTarget(1,1,{depthBuffer:false,colorSpace:T.SRGBColorSpace});
   const composite=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={rock:{value:null},clock:{value:0},world:{value:0},aspect:{value:1},previous:{value:targets[0].texture},current:{value:targets[1].texture},progress:{value:0},visibility:{value:0}};
@@ -89,7 +90,7 @@ export function createMemoryWorlds(){
         color*=1.08/(1.+.105*luma);
         color*=1.-mix(.36,.065,smoothstep(16.,17.3,clock))*dot(p-.5,p-.5);
         color+=emulsion()*(.043*min(color,vec3(.52))+.014*sqrt(max(color,vec3(0.))));
-        gl_FragColor=vec4(mix(vec3(.012,.012,.011),color,visibility),1.);
+        gl_FragColor=vec4(mix(vec3(0.),color,visibility),1.);
         #include <colorspace_fragment>
       }`
   });
@@ -97,6 +98,24 @@ export function createMemoryWorlds(){
   const size=new T.Vector2();
 
   return {
+    async preload(renderer,aspect,onProgress){
+      eager=true;gpu=renderer;layout(aspect);
+      for(let index=0;index<3;index++){
+        const world=sets[index]??=createMemoryWorld(index,portrait);
+        world.fit(aspect,0,true);
+        // All texture requests have now been issued; wait for decode before upload.
+        const started=performance.now();
+        while(!(index===0?projectionReady(0,portrait):index===1?deskReady():stationReady())){
+          if(performance.now()-started>30000)throw new Error('Memory textures did not load');
+          await new Promise(resolve=>setTimeout(resolve,35));
+        }
+        world.prepare(renderer);
+        this.render(renderer,index,1,1,8*index+1);
+        onProgress?.((index+1)/3);
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      lastFrame=undefined;
+    },
     prepare(aspect,renderer){gpu=renderer??gpu;stationReady();layout(aspect);},
     ready(index,aspect,progress){
       const active=index>0&&progress<1?[index-1,index]:[index];
@@ -107,8 +126,9 @@ export function createMemoryWorlds(){
       renderer.getDrawingBufferSize(size);
 
       // Tracking the arms alone does not move the trains, desk or snow.
-      if(lastFrame===time&&output.width===size.x&&output.height===size.y)return output.texture;
-      lastFrame=time;
+      const tick=index===2?Math.floor(Date.now()/1000):null;
+      if(lastFrame===time&&lastTick===tick&&output.width===size.x&&output.height===size.y)return output.texture;
+      lastFrame=time;lastTick=tick;
       output.setSize(size.x,size.y);
       for(let i=0;i<2;i++){
         if(i===0&&progress===1)continue;
@@ -116,7 +136,7 @@ export function createMemoryWorlds(){
         const key=Math.max(0,index+i-1),world=sets[key]??=createMemoryWorld(key,portrait);
         world.prepare(renderer);
         world.fit(size.x/size.y,0,true);
-        world.animate?.(Math.max(0,time-8*key));
+        world.animate?.(Math.max(0,time-8*key),key===2?new Date(tick*1000):undefined);
         world.reflect?.(renderer,size);
         if(key===1&&renderer.shadowMap)renderer.shadowMap.needsUpdate=true;
         renderer.setRenderTarget(targets[i]);renderer.render(world.scene,world.camera);

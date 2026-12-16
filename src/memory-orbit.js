@@ -1,5 +1,5 @@
-import {flashes} from './memory-flashes.js';
-import {debris,hinge,ease} from './memory-motion.js?v=20';
+import {flashes} from './memory-flashes.js?v=product-3';
+import {debris,hinge,ease} from './memory-motion.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 
 export function orbit(m){

@@ -1,9 +1,10 @@
-import {registerPortrait} from './portrait-registration.js';
-import {finishPortrait} from './portrait-finish.js';
+import {registerPortrait} from './portrait-registration.js?v=product-3';
+import {finishPortrait} from './portrait-finish.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
+import {budget} from './quality.js?v=product-3';
 
-const names=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
+export const portraitSlots=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
 const span=2.2;
 
 // Fixed studio positions for each sculpture. Azimuth and elevation are
@@ -20,10 +21,16 @@ const lighting={
   socrates:   [ .76, [-48, 55,3.36], [ 19,  8,.63], [ 112,28,1.93]],
 };
 
-function studio(name,slot,heading) {
+// The first pane is slot 1. The camera travels a full circle while
+// the panes rotate by one eighth, hence seven stops before the black pane.
+export function portraitAzimuth(slot,offset=0){
+  return -2*Math.PI*T.MathUtils.clamp(((9-slot)%8+offset)/7,0,1);
+}
+
+export function portraitStudio(name,slot,heading) {
   const [ambient,...spots]=lighting[name];
   const rig=new T.Group();
-  const angle=heading-2*Math.PI*((9-slot)%8)/7;
+  const angle=heading+portraitAzimuth(slot);
   rig.add(new T.HemisphereLight(0xf7eeea,0x91878a,ambient));
   spots.forEach(([azimuth,elevation,power],i)=>{
     const lamp=new T.DirectionalLight([0xffeee5,0xf1ecff,0xffffff][i],power);
@@ -41,22 +48,22 @@ export function createGallery(ring,center,resolution,heading) {
   const scene=new T.Scene(), camera=new T.PerspectiveCamera();
   const frame=new T.Vector4(), crop=new T.Matrix4(), point=new T.Vector3();
   const loader=new GLTFLoader(new T.LoadingManager());
-  const lenses=ring.filter(({slot})=>names[slot]);
+  const lenses=ring.filter(({slot})=>portraitSlots[slot]);
   const turntable=new T.Group();
   turntable.position.copy(center);scene.add(turntable);
   const modelScale=.48;
   const anchor=new T.Vector3(0,8.245,.55);
   for(const lens of lenses) {
     const {mesh,slot}=lens;
-    lens.rig=studio(names[slot],slot,heading);
+    lens.rig=portraitStudio(portraitSlots[slot],slot,heading);
     scene.add(lens.rig);
-    mesh.name=names[slot];
+    mesh.name=portraitSlots[slot];
     mesh.material.defines.PORTRAIT=1;
+    const bearded=mesh.name==='socrates'||mesh.name==='dostoevsky';
+    if(bearded)mesh.material.defines.BEARD=1;
     Object.assign(mesh.material.uniforms,{
       portrait:{value:null},portraitFrame:{value:frame},hasPortrait:{value:false},
-      // Long beards overlap the collar. Keep the carving solid to the pane edge.
-      neckBlend:{value:['socrates','dostoevsky'].includes(mesh.name)
-        ? new T.Vector2(.092,.146) : new T.Vector2(.17,.266)}
+      beardDirection:{value:new T.Vector2()}
     });
   }
 
@@ -71,7 +78,7 @@ export function createGallery(ring,center,resolution,heading) {
       }
     })();
     async function load(lens){
-      const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=8',import.meta.url);
+      const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=11',import.meta.url);
       try {
         const [{scene:model},detail]=await Promise.all([
           loader.loadAsync(url.href),registerPortrait(lens.mesh.name)
@@ -116,7 +123,10 @@ export function createGallery(ring,center,resolution,heading) {
     camera.copy(view,false);
     camera.projectionMatrix.premultiply(crop);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-    const size=T.MathUtils.clamp(Math.ceil(resolution.y/y/64)*64,256,640);
+    // Project the sitter's forward axis onto the screen. The beard can
+    // overlap the pane rim, but the exposed nape must still join the body.
+    const facing=heading+turntable.rotation.y-Math.atan2(view.position.x-origin.x,view.position.z-origin.z);
+    const size=T.MathUtils.clamp(Math.ceil(resolution.y/y/64)*64,256,budget.portraitMax);
     const previous=renderer.getRenderTarget();
     for(const lens of lenses) {
       const {mesh,model}=lens;
@@ -124,12 +134,13 @@ export function createGallery(ring,center,resolution,heading) {
       uniforms.hasPortrait.value=false;
       if(!mesh.visible || !model || !intersects(mesh,sceneCenterZ))continue;
       if(!lens.target) {
-        lens.target=new T.WebGLRenderTarget(size,size,{samples:Math.min(4,renderer.capabilities.maxSamples)});
+        lens.target=new T.WebGLRenderTarget(size,size,{samples:Math.min(budget.samples,renderer.capabilities.maxSamples)});
         uniforms.portrait.value=lens.target.texture;
         lens.view=new T.Matrix4();
         lens.projection=new T.Matrix4();
       }
       uniforms.hasPortrait.value=true;
+      if(mesh.material.defines.BEARD)uniforms.beardDirection.value.set(Math.sin(facing),Math.cos(facing));
       if(lens.angle===turntable.rotation.y && lens.view.equals(camera.matrixWorldInverse) && lens.projection.equals(camera.projectionMatrix)
         && size===lens.target.width)continue;
       lens.angle=turntable.rotation.y;

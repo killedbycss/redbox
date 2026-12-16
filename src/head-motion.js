@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 
 // Deform the continuous neck and facial surface from immutable rest coordinates.
-export function createHeadMotion(figure) {
+export function createHeadMotion(figure,options={}) {
   figure.updateMatrixWorld(true);
   const eyeBounds = new Map();
   const eyeSide = name => /^Eye[ _]aperture[ _]([LR])(?:_|$)/.exec(name)?.[1];
@@ -77,6 +77,60 @@ export function createHeadMotion(figure) {
     }
     return blink;
   }
+  const stateUniform={value:new THREE.Vector4()},extraUniform={value:new THREE.Vector3()};
+  if(options.gpu)for(const item of meshes){
+    const {mesh,rest,weights,lids,brow,lips,breath}=item;
+    const mask=new Float32Array(weights.length*4);
+    for(let i=0;i<weights.length;i++)mask.set([weights[i],lids[i],brow[i],lips[i]],i*4);
+    mesh.geometry.setAttribute('rbHeadRest',new THREE.BufferAttribute(rest,3));
+    mesh.geometry.setAttribute('rbHeadMask',new THREE.BufferAttribute(mask,4));
+    mesh.geometry.setAttribute('rbBreath',new THREE.BufferAttribute(breath,1));
+    mesh.material=mesh.material.clone();
+    const hook=shader=>{
+      Object.assign(shader.uniforms,{
+        rbHeadState:stateUniform,rbHeadExtra:extraUniform,rbHeadPivot:{value:pivot},
+        rbHeadEye:{value:item.eye??new THREE.Vector3()},rbEye:{value:item.eyeMesh},
+        rbHeadInverse:{value:item.inverse},rbHeadNormalWorld:{value:item.inverseNormal.clone().invert()},
+        rbHeadNormalInverse:{value:item.inverseNormal},
+      });
+      shader.vertexShader=shader.vertexShader.replace('#include <common>',`#include <common>
+        attribute vec3 rbHeadRest;attribute vec4 rbHeadMask;attribute float rbBreath;
+        uniform vec4 rbHeadState;uniform vec3 rbHeadExtra,rbHeadPivot,rbHeadEye;
+        uniform mat4 rbHeadInverse;uniform mat3 rbHeadNormalWorld,rbHeadNormalInverse;uniform bool rbEye;
+        vec3 rbTurn(vec3 p,float yaw,float nod){
+          float c=cos(yaw),s=sin(yaw),cp=cos(nod),sp=sin(nod);
+          vec3 a=vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);
+          return vec3(a.x,cp*a.y-sp*a.z,sp*a.y+cp*a.z);
+        }
+        vec3 rbPosition(){
+          vec3 p=rbHeadRest-rbHeadPivot;
+          if(rbEye){
+            vec3 e=rbTurn(rbHeadRest-rbHeadEye,rbHeadState.w,rbHeadExtra.x);
+            e.y*=1.-rbHeadState.z*.96;p=e+rbHeadEye-rbHeadPivot;
+          }else{
+            p.y+=rbHeadMask.y*rbHeadState.z-rbHeadMask.z*.006*rbHeadExtra.y+rbBreath*rbHeadExtra.z*.35;
+            p.z+=rbHeadMask.w*.004*rbHeadExtra.y+rbBreath*rbHeadExtra.z;
+          }
+          return (rbHeadInverse*vec4(rbTurn(p,rbHeadState.x*rbHeadMask.x,rbHeadState.y*rbHeadMask.x)+rbHeadPivot,1.)).xyz;
+        }
+        vec3 rbNormal(vec3 localNormal){
+          vec3 n=rbHeadNormalWorld*localNormal;
+          if(rbEye)n=rbTurn(n,rbHeadState.w,rbHeadExtra.x);
+          return normalize(rbHeadNormalInverse*rbTurn(n,rbHeadState.x*rbHeadMask.x,rbHeadState.y*rbHeadMask.x));
+        }`)
+        .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=rbNormal(objectNormal);')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed=rbPosition();');
+    };
+    mesh.material.userData.headMotion=hook;
+    mesh.material.onBeforeCompile=hook;
+    mesh.material.customProgramCacheKey=()=>`head-gpu-${item.eyeMesh}`;
+    mesh.userData.headMotion=hook;
+    // Immutable GPU buffers replace per-frame position/normal uploads.
+    item.positions.setUsage(THREE.StaticDrawUsage);item.normals.setUsage(THREE.StaticDrawUsage);
+    // The packed attributes retain everything the GPU needs. Release CPU-only
+    // deformation arrays instead of keeping a second copy for the whole visit.
+    item.restNormals=item.weights=item.lids=item.brow=item.lips=item.breath=null;
+  }
   const previous=new Float64Array(7);
   let applied=false;
   function update(seconds, enabled, state = {orbit:0,finale:0}, gaze = {x:0,y:0}) {
@@ -98,6 +152,7 @@ export function createHeadMotion(figure) {
       &&Object.is(previous[5],tension)&&Object.is(previous[6],breathing))return;
     previous[0]=yaw;previous[1]=nod;previous[2]=blink;previous[3]=eyeYaw;
     previous[4]=eyePitch;previous[5]=tension;previous[6]=breathing;applied=true;
+    if(options.gpu){stateUniform.value.set(yaw,nod,blink,eyeYaw);extraUniform.value.set(eyePitch,tension,breathing);return;}
     const yawCos=Math.cos(yaw),yawSin=Math.sin(yaw),nodCos=Math.cos(nod),nodSin=Math.sin(nod);
     for(const item of meshes) {
       const {rest,restNormals,weights,lids,positions,normals} = item;

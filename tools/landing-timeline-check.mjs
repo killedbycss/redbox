@@ -7,7 +7,7 @@ assert.equal(t.sample(Infinity).position,t.length);
 assert.equal(t.sample(t.anchors[2]).name,'unfolding');
 assert.equal(t.sample(t.anchors[4]).name,'seated');
 assert.equal(t.sample(t.anchors[5]).name,'road');
-assert.equal(t.sample(t.length).route,1.6);
+assert.ok(Math.abs(t.sample(t.length).route-1.9)<1e-10);
 assert.equal(t.sample(t.length).release,1);
 let route=0;
 for(let p=0;p<=t.length;p+=13){

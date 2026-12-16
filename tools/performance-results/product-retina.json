@@ -1,0 +1,74 @@
+[
+  {
+    "name": "facets",
+    "frames": 196,
+    "fps": 29.92449818918422,
+    "p95": 33.400000000001455,
+    "textures": 41,
+    "geometries": 172,
+    "renderedFrames": 196,
+    "renderFPS": 29.924038977978977,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 4.399999998509884
+  },
+  {
+    "name": "orbit",
+    "frames": 197,
+    "fps": 30.00153069034133,
+    "p95": 33.400000000001455,
+    "textures": 41,
+    "geometries": 172,
+    "renderedFrames": 197,
+    "renderFPS": 30.00153069034134,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 3.7000000029802322
+  },
+  {
+    "name": "seated",
+    "frames": 197,
+    "fps": 30.00153069034134,
+    "p95": 33.400000000001455,
+    "textures": 39,
+    "geometries": 174,
+    "renderedFrames": 197,
+    "renderFPS": 30.00107146683811,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 6
+  },
+  {
+    "name": "memories",
+    "frames": 197,
+    "fps": 30.00153069034134,
+    "p95": 33.400000000001455,
+    "textures": 40,
+    "geometries": 174,
+    "renderedFrames": 197,
+    "renderFPS": 30.00153069034134,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 10.200000002980232
+  },
+  {
+    "name": "white",
+    "frames": 197,
+    "fps": 30.00153069034134,
+    "p95": 33.400000000001455,
+    "textures": 40,
+    "geometries": 174,
+    "renderedFrames": 197,
+    "renderFPS": 30.00107146683811,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 5.699999995529652
+  },
+  {
+    "name": "delivery",
+    "frames": 197,
+    "fps": 30.00107146683811,
+    "p95": 33.400000000001455,
+    "textures": 40,
+    "geometries": 174,
+    "renderedFrames": 197,
+    "renderFPS": 30.00153069034134,
+    "frameP95": 33.400000000001455,
+    "cpuP95": 10.699999995529652
+  }
+]

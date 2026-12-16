@@ -1,8 +1,8 @@
-import {plume} from './memory-plume.js';
+import {plume} from './memory-plume.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from '../vendor/addons/utils/BufferGeometryUtils.js';
-import {lighting} from './memory-motion.js?v=20';
+import {lighting} from './memory-motion.js?v=product-3';
 
 // Moving actors share the station's reference camera, with a second depth
 // buffer so their wheels and legs can extend onto the snow in the foreground.

@@ -1,15 +1,17 @@
-import {rubyDrop} from './room-glass.js';
-import {createAcrylic} from './materials.js?v=night-2';
-import {headMount,boxWidth,boxHeight,boxGeometry} from './head-box.js';
-import {holdGift,watchGift,reach} from './hand-poses.js?v=23';
+import {rubyDrop} from './room-glass.js?v=product-3';
+import {createAcrylic} from './materials.js?v=product-3';
+import {headMount,boxWidth,boxHeight,boxGeometry} from './head-box.js?v=product-3';
+import {holdGift,watchGift,reach} from './hand-poses.js?v=product-3';
 import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
-import {createForest} from './forest.js?v=night-2';
+import {createWhiteSands} from './white-sands.js?v=product-3';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=winter-1';
-import {createRoomProps} from './room-props.js?v=16';
-import {roomTextures,lightRoom} from './room-finishes.js?v=night-2';
-import {smooth} from './story.js';
+import {createMemoryWorlds} from './memory-worlds.js?v=product-3';
+import {createRoomProps} from './room-props.js?v=product-3';
+import {roomTextures,lightRoom} from './room-finishes.js?v=product-3';
+import {smooth} from './story.js?v=product-3';
+import {budget} from './quality.js?v=product-3';
+import {mergeStatic} from './merge-static.js?v=product-3';
 
 export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
   const rig=portraitLights();
@@ -43,8 +45,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
     const mesh=new THREE.Mesh(new THREE.TubeGeometry(path,36,radius,10,false),mat);chair.add(mesh);return mesh;
   }
   box(2.74,.53,2.97,0,1.98,.18,upholstery,chair,.255);
-  box(3.33,1.62,3.08,0,1.53,.32,upholstery,chair,.29);
-  box(3.32,.18,3.09,0,.79,.32,trim,chair,.088);
+  const lowerChair=[
+    box(3.33,1.62,3.08,0,1.53,.32,upholstery,chair,.29),
+    box(3.32,.18,3.09,0,.79,.32,trim,chair,.088)
+  ];
   const profile=[[-1.46,.8],[-1.65,2.57],[-1.75,2.98],[-1.58,3.25],[-1.61,3.79],
     [-1.78,4.04],[-1.73,4.78],[-1.36,5.07],[-.95,4.95],[-.55,5.08],
     [-.26,5.39],[0,5.55]];
@@ -90,8 +94,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
     box(.69,.88,2.96,sign*1.39,2.52,.23,upholstery,chair,.335);
     curved([[sign*1.55,.94,-1.2],[sign*1.66,.94,-.95],[sign*1.66,.94,1.43],[sign*1.48,.94,1.82],[0,.94,1.94]],.028,material);
     for(const z of [-.75,1.35]){
-      curved([[sign*1.31,.87,z],[sign*1.43,.63,z+.09],[sign*1.34,.31,z+.19],[sign*1.42,.112,z+.32]],.102,trim);
-      box(.22,.14,.26,sign*1.42,.11,z+.32,trim,chair,.065);
+      lowerChair.push(
+        curved([[sign*1.31,.87,z],[sign*1.43,.63,z+.09],[sign*1.34,.31,z+.19],[sign*1.42,.112,z+.32]],.102,trim),
+        box(.22,.14,.26,sign*1.42,.11,z+.32,trim,chair,.065)
+      );
     }
   }
   const moonlight=new THREE.Color(0xd6e3f3),windowLight=new THREE.Color(0xffbd68);
@@ -123,6 +129,34 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
     [material,finishes.wood,0xd0a283,.26,.14],
     [dark,null,0xbba17b,.36,.65]
   ]);
+  // Broken reflections beneath the chair. Reuse the actual leg and seat
+  // geometry so the contact points stay put through changes of aspect.
+  const wetChair=new THREE.Group();
+  scene.add(wetChair);
+  const sheen=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{amount:{value:0},ground:{value:0}},
+    vertexShader:`varying vec3 v;
+      void main(){
+        v=(modelMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
+      }`,
+    fragmentShader:`uniform float amount,ground;
+      varying vec3 v;
+      void main(){
+        float h=max(ground-v.y,0.);
+        float ripple=fract(52.982*fract(dot(floor(gl_FragCoord.xy*vec2(.25,.7)),vec2(.06711,.00584))));
+        float fade=exp(-1.04*h)*(.47+.53*ripple);
+        vec3 tint=mix(vec3(.005,.008,.012),vec3(.11,.013,.021),smoothstep(.42,1.12,h));
+        gl_FragColor=vec4(tint,amount*.48*fade);
+        #include <colorspace_fragment>
+      }`
+  });
+  for(const part of lowerChair){
+    const reflection=new THREE.Mesh(part.geometry,sheen);
+    reflection.position.copy(part.position);
+    wetChair.add(reflection);
+  }
   const shadowCanvas=document.createElement('canvas');shadowCanvas.width=shadowCanvas.height=128;
   const context=shadowCanvas.getContext('2d');const gradient=context.createRadialGradient(64,64,5,64,64,64);gradient.addColorStop(0,'rgba(0,0,0,.82)');gradient.addColorStop(1,'rgba(0,0,0,0)');context.fillStyle=gradient;context.fillRect(0,0,128,128);
   const contact=new THREE.Mesh(new THREE.PlaneGeometry(6,6),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(shadowCanvas),transparent:true,depthWrite:false}));contact.rotation.x=-Math.PI/2;scene.add(contact);
@@ -154,12 +188,13 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
   const floorRay=new THREE.Raycaster();
   const floorPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
   const roadInterior=new THREE.Vector3();
-  const forest=createForest();scene.add(forest.root);scene.fog=new THREE.Fog(0xffffff,300,450);
+  const sands=createWhiteSands();scene.add(sands.root);scene.fog=new THREE.Fog(0xffffff,300,450);
   const actorScene=new THREE.Scene();
   const skylight=new THREE.HemisphereLight(0xe1edff,0xd8caca,.84);
   const actorKey=new THREE.DirectionalLight(0xffe5bf,4.2);
   const rim=new THREE.DirectionalLight(0xfff3dc,3.1);
   const portraitFill=new THREE.DirectionalLight(0xfff3ed,0);
+  const sandLight=new THREE.Color(0xfff6e9),sandBounce=new THREE.Color(0xe4dfd7);
   actorKey.castShadow=true;
   actorKey.shadow.mapSize.set(1024,1024);
   Object.assign(actorKey.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:50});
@@ -168,7 +203,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
   actorKey.shadow.normalBias=.024;
   actorKey.shadow.intensity=.72;
   const shadowFloor=new THREE.Mesh(new THREE.PlaneGeometry(34,34),
-    new THREE.ShadowMaterial({color:0x354058,transparent:true,depthWrite:false}));
+    new THREE.ShadowMaterial({color:0x413d38,transparent:true,depthWrite:false}));
   // Filter the directional shadow on the floor only. Widen the penumbra
   // with separation from the casting surface, keeping the feet in focus.
   shadowFloor.material.onBeforeCompile=shader=>{
@@ -178,15 +213,15 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
           vec3 uvz=vDirectionalShadowCoord[0].xyz/vDirectionalShadowCoord[0].w;
           if(any(greaterThan(abs(uvz.xy-.5),vec2(.48))))return 1.;
           float cover=0.;
-          vec2 offset=vec2(.011,.003);
-          for(int i=0;i<20;i++){
-            float u=(float(i)+.5)/20.;
+          vec2 offset=vec2(.007,.002);
+          for(int i=0;i<12;i++){
+            float u=(float(i)+.5)/12.;
             float z=unpackRGBAToDepth(texture2D(directionalShadowMap[0],uvz.xy+offset*u));
             float gap=uvz.z-z;
             cover+=smoothstep(.001+.009*u,.003+.026*u,gap);
             offset=mat2(-.737,.675,-.675,-.737)*offset;
           }
-          return 1.-.048*cover;
+          return 1.-.080*cover;
         #else
           return 1.;
         #endif
@@ -214,7 +249,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
   function boundTransmission(){
     orbitCamera.updateMatrixWorld();
     let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
-    for(const object of [gift,mask]){
+    for(const object of [gift,mask].filter(object=>object.visible)){
     object.updateWorldMatrix(true,false);
     transmissionMatrix.multiplyMatrices(orbitCamera.projectionMatrix,orbitCamera.matrixWorldInverse).multiply(object.matrixWorld);
     for(const corner of transmissionCorners){
@@ -314,11 +349,16 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
     {group:props.books,faces:[0],at:8}
   ];
   const reveals=cues.map(({group,at})=>{
-    const start=group===props.speakers?at:at+2;
+    const start=at+.32;
     const materials=new Map();
     group.traverse(mesh=>{
       if(!mesh.material)return;
-      if(!materials.has(mesh.material))materials.set(mesh.material,mesh.material.clone());
+      if(!materials.has(mesh.material)){
+        const copy=mesh.material.clone();
+        copy.onBeforeCompile=mesh.material.onBeforeCompile;
+        copy.customProgramCacheKey=mesh.material.customProgramCacheKey;
+        materials.set(mesh.material,copy);
+      }
       mesh.material=materials.get(mesh.material);
     });
     return {group,start,materials};
@@ -383,13 +423,24 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
     node.quaternion.copy(node.parent.getWorldQuaternion(aimParent).invert()).multiply(delta).multiply(world);
     node.updateWorldMatrix(false,true);
   }
+  mergeStatic(chair);
   return {
     texturesReady:()=>!!finishes.atlas.image,
     reframe(camera){baselineCamera?.copy(camera);},
-    preload(renderer){
-      const canvas=renderer.domElement;
-      memoryWorlds.prepare(canvas.width/canvas.height,renderer);
-      return Promise.all([finishes.ready,renderer.compileAsync(scene,orbitCamera)]);
+    async preload(renderer,figure,camera,options){
+      const aspect=renderer.domElement.clientWidth/renderer.domElement.clientHeight;
+      await Promise.all([finishes.ready,memoryWorlds.preload(renderer,aspect,p=>options?.onPrepare?.(p*.45))]);
+      if(!figure||!camera)return;
+      this.begin(figure,camera);
+      // Exercise every material variant, actor, memory and transmission pass
+      // while the opaque loading grid still covers the canvas.
+      const poses=[[0,0],[8.5,0],[14.5,0],[18.5,0],[20.6,0],[28,0],[36,0],[44,0],[58,0],[61,.42],[61,.9],[61,1.32],[61,1.5],[61,1.6],[61,1.9]];
+      for(const [index,[seconds,route]] of poses.entries()){
+        this.render(seconds,figure,renderer,aspect,route,undefined,undefined,options);
+        options?.onPrepare?.(.45+.55*(index+1)/poses.length);
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+      }
+      this.reset(figure);
     },
     begin(figure,camera){
       memoryWorlds.prepare(camera.aspect);
@@ -438,9 +489,11 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       figure.updateMatrixWorld(true);
       eyes.length=0;initial=undefined;},
     render(seconds,figure,renderer,aspect,rawRoute=0,releaseProgress,preview,options={}){
+      options.shadowBox?.(0);
       scene.background=roomBackground;
       const route=Math.min(rawRoute,1);
       const delivery=THREE.MathUtils.clamp((rawRoute-1)/.6,0,1);
+      const ascend=THREE.MathUtils.clamp((rawRoute-1.6)/.3,0,1);
       const turnTime=THREE.MathUtils.clamp((seconds-.87)/2.96,0,1);
       const turn=.48*turnTime+.52*smooth(turnTime);
       const approach=smooth((seconds-1.75)/2.12);
@@ -450,10 +503,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       // Knees yield before the pelvis travels back. Weight stays over the
       // planted feet on the way up. The shoulders settle after contact.
       const settle=smooth((seconds-6.22)/1.36)*(1-lift);
-      const shift=sit*(.49+.51*sit);
-      const lean=.46*Math.sin(Math.PI*sit)+.16*settle
-        +.14*smooth((route-.037)/.051)*(1-smooth((route-.094)/.08));
-      const forwardShift=1.96*approach*(1-shift);
+      const shift=smooth(sit);
+      const lean=.23*Math.sin(Math.PI*sit)+.08*settle
+        +.21*smooth((route-.037)/.051)*(1-smooth((route-.145)/.055));
+      const forwardShift=1.25*approach*(1-shift);
       if(!preview){
         for(const {node,q} of bones.values())node.quaternion.copy(q);
         if(seconds<1.4)options.gestures?.update({unfolding:1,finale:.42+.58*seconds/1.4});
@@ -618,8 +671,13 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         ? shoulders[0].getWorldPosition(new THREE.Vector3()).lerp(shoulders[1].getWorldPosition(new THREE.Vector3()),.5)
         : figure.position.clone().add(new THREE.Vector3(0,1,0));
       if(clap>0){
-        const contact=smooth((decor-12.28)/.34)*(1-smooth((decor-12.8)/.55));
-        handsToBox(bones,chest.clone().add(new THREE.Vector3(0,-.18,-1.62)),clap,1.05-.93*contact);
+        // Brief, clean pad contact. Parallel fingers and a small stagger keep
+        // both sets of knuckles outside the other hand's volume.
+        const contact=smooth((decor-12.20)/.22)*(1-smooth((decor-12.54)/.38));
+        for(const [side,sign] of [['L',1],['R',-1]]){
+          const target=chest.clone().add(new THREE.Vector3(sign*(.98-.87*contact),-.32+sign*.025,-1.35-sign*.025));
+          reach(bones,side,target,new THREE.Vector3(sign*.6,-1,.2),new THREE.Vector3(0,.94,-.34),new THREE.Vector3(0,-.1,-1),clap,.012);
+        }
       }
       const swipeIndex=Math.floor((decor-18)/8);
       const memoryTime=decor-18.5;
@@ -637,7 +695,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       }
       for(const side of ['L','R']){
         const wrist=bones.get('wrist'+side)?.node,tip=bones.get('finger3-1'+side)?.node;
-        const weight=clap+(side==='R'?swipe:0);
+        const weight=side==='R'?swipe:0;
         if(!wrist||!tip||!weight)continue;
         const axis=tip.getWorldPosition(new THREE.Vector3()).sub(wrist.getWorldPosition(new THREE.Vector3())).normalize();
         aim(wrist,tip,axis.lerp(new THREE.Vector3(0,.82,-.55),weight));
@@ -699,7 +757,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       });
       roadGeometry.attributes.position.needsUpdate=true;roadGeometry.computeBoundingSphere();
       // Every waypoint is on the same floor plane, including the long inner road.
-      const stand=new THREE.Vector3(initial.position.x,initial.position.y,initial.position.z+2.4-1.96);
+      const stand=new THREE.Vector3(initial.position.x,initial.position.y,initial.position.z+2.4-1.25);
       const rootHeight=initial.position.y-floorY-.08;
       const atFloor=point=>point.clone().add(new THREE.Vector3(0,rootHeight,0));
       let walked=0;
@@ -738,11 +796,11 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       }
       if(!preview)figure.visible=true;
       const whiteout=smooth((route-.335)/.225);
-      const woods=smooth((route-.60)/.24);
-      forest.update(start,direction,woods);
-      scene.fog.color.setHex(0xf2f5f9);
-      scene.fog.near=THREE.MathUtils.lerp(300,9,woods);
-      scene.fog.far=THREE.MathUtils.lerp(450,48,woods);
+      const daylight=smooth((route-.60)/.24);
+      sands.update(start,direction,walkDistance,daylight);
+      scene.fog.color.setHex(0xffffff);
+      scene.fog.near=THREE.MathUtils.lerp(300,9,daylight);
+      scene.fog.far=THREE.MathUtils.lerp(450,48,daylight);
       if(route>.33){
         // Cross-light the profile and keep the same key through the push-in.
         const focus=actorKey.target.position.copy(figure.position).addScaledVector(direction,2);
@@ -750,11 +808,15 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         actorKey.position.copy(focus).addScaledVector(right,-10-4*adapt).addScaledVector(direction,12-4*adapt);
         actorKey.position.y+=15;
         rim.position.copy(right).multiplyScalar(7).addScaledVector(direction,-5).setY(3);
-        actorKey.intensity=THREE.MathUtils.lerp(10.8,3.9,adapt)+woods*(.39+.34*Math.sin(walked*.45));
-        skylight.intensity=.11+.73*adapt+.21*woods;
-        rim.intensity=adapt*(3.1+1.65*woods);
+        actorKey.color.setHex(0xffe5bf).lerp(sandLight,daylight);
+        skylight.color.setHex(0xe1edff).lerp(scene.fog.color,daylight);
+        skylight.groundColor.setHex(0xd8caca).lerp(sandBounce,daylight);
+        rim.color.setHex(0xfff3dc).lerp(scene.fog.color,daylight);
+        actorKey.intensity=THREE.MathUtils.lerp(10.8,3.9,adapt)+.39*daylight;
+        skylight.intensity=.11+.73*adapt+.21*daylight;
+        rim.intensity=adapt*(3.1+1.65*daylight);
         shadowFloor.position.copy(figure.position).setY(roadY+.002);
-        shadowFloor.material.opacity=.32*whiteout;
+        shadowFloor.material.opacity=.27*whiteout;
         shadowFloor.visible=whiteout>0;
       }
       roadMaterial.opacity=1-smooth((route-.535)/.15);
@@ -765,46 +827,58 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       const night=immersion*(1-smooth((memoryTime-8)/1.35));
       const warm=immersion*smooth((memoryTime-8)/1.35)*(1-smooth((memoryTime-16)/1.35));
       const winter=Math.max(0,immersion-night-warm);
+      wetChair.visible=winter>0;
+      if(wetChair.visible){
+        wetChair.position.copy(chair.position);
+        wetChair.scale.y=-chair.scale.y;
+        sheen.uniforms.amount.value=winter;
+        sheen.uniforms.ground.value=chair.position.y;
+      }
       // Match each background in camera space. The chair keeps its fabric
       // throughout the dissolve and casts onto the photographed ground.
       memorySun.visible=reflected.visible=cast.visible=immersion>0;
       if(immersion>0){
-        const side=(10.9*warm+6.67*winter-14*night)/immersion;
-        const depth=(-2.94*warm+2.67*winter-4*night)/immersion;
+        const side=(10.9*warm+8.4*winter-14*night)/immersion;
+        const depth=(-2.94*warm-6.4*winter-4*night)/immersion;
         const centre=memorySun.target.position.copy(chair.position);
         cast.position.copy(centre);cast.position.y+=.04;
-        cast.material.opacity=.21*immersion+.22*night+.26*warm;
+        cast.material.opacity=.21*immersion+.22*night+.26*warm+.13*winter;
         centre.y+=2.2;
         memorySun.position.copy(centre).addScaledVector(roomRight,side).addScaledVector(roomNormal,depth);
         memorySun.position.y+=8;
         memorySun.color.setHex(0xffb360).lerp(windowLight,warm/immersion).lerp(moonlight,night/immersion);
-        memorySun.intensity=3.24*night+3.24*warm+2.86*winter;
+        memorySun.intensity=3.24*night+3.24*warm+3.65*winter;
         // Pick up the ground colour on the unlit side of the sitter.
         reflected.position.copy(roomNormal).multiplyScalar(5)
           .addScaledVector(roomRight,6*night-4*(warm+winter)).setY(2.5);
         reflected.color.copy(skyLight).lerp(windowLight,warm).lerp(twilight,winter);
-        reflected.intensity=.66*night+.27*warm+1.12*winter;
+        reflected.intensity=.66*night+.27*warm+.67*winter;
         if(winter>0){
           // The express passes to camera left. The spill peaks as it reaches the chair.
           const pass=Math.exp(-.19*(memoryTime-21.8)**2)*winter;
-          reflected.color.lerp(windowLight,.18*winter+.72*pass);
-          reflected.intensity+=1.14*pass;
+          reflected.color.lerp(windowLight,.10*winter+.52*pass);
+          reflected.intensity+=.72*pass;
           reflected.position.addScaledVector(roomRight,-4*pass);
         }
         renderer.shadowMap.needsUpdate=true;
       }
       key.position.copy(roomKey);
-      if(woods>0){
+      if(daylight>0){
         key.position.copy(right).multiplyScalar(-14).addScaledVector(direction,8).setY(15);
         key.color.setHex(0xfff4e8);
       }else key.color.setHex(0xffffff);
       fill.color.setHex(0xffffff).lerp(moonlight,night).lerp(windowLight,warm*.52).lerp(twilight,winter);
       fill.groundColor.setHex(0x777777).lerp(snowLight,winter);
-      fill.intensity+=.43*night+.48*warm+1.35*winter;
+      fill.intensity+=.43*night+.48*warm+.83*winter;
       fill.intensity-=1.55*immersion;
       key.intensity*=1-immersion;
-      if(woods>0){
-        fill.color.setHex(0xe1edff);fill.groundColor.setHex(0xb5b8c5);
+      if(winter>0){
+        key.position.copy(roomRight).multiplyScalar(-9).addScaledVector(roomNormal,-5).setY(5);
+        key.color.lerp(skyLight,winter);
+        key.intensity+=2.85*winter;
+      }
+      if(daylight>0){
+        fill.color.setHex(0xffffff);fill.groundColor.setHex(0xdcd8d1);
         fill.intensity=1.46;key.intensity=3.6;
       }
       rig.visible=travel<1 && sources.length>0;
@@ -816,7 +890,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       }
       if(preview)roomBackground.setRGB(.027,.027,.026);
       else roomBackground.setRGB(0,0,0).multiplyScalar(1-power).lerp(new THREE.Color(0xffffff),whiteout===1?1:0);
-      contact.scale.set(1+.52*immersion,1+.42*immersion,1);
+      contact.scale.set(1+.52*immersion-.31*winter,1+.42*immersion-.22*winter,1);
       chair.visible=architecture.visible=contact.visible=props.root.visible=whiteout<1;
       screen.visible=screenTime>=0 && whiteout<1;
       veil.visible=whiteout>0&&whiteout<1;
@@ -826,7 +900,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       }
       for(const {group,start,materials} of reveals){
         const speaker=group===props.speakers;
-        const enter=smooth((decor-start)/(speaker?1.85:.95));
+        const enter=smooth((decor-start)/1.45);
         const leave=smooth((decor-12.62)/(speaker?1.75:1.05));
         const alpha=enter*(1-leave)*(1-whiteout);
         if(speaker){
@@ -841,7 +915,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
       props.rug.visible=true;
       footShade.visible=route>.20 || (!preview && seconds<7);
       footShade.renderOrder=4;
-      footShade.material.opacity=(.58-.25*woods)*(seconds<7?1-seated:smooth((route-.20)/.04));
+      footShade.material.opacity=(.58-.25*daylight)*(seconds<7?1-seated:smooth((route-.20)/.04));
       footShade.position.copy(figure.position).setY(roadY+.02);
       visitorShade.visible=delivery>0;
       visitorShade.material.opacity=.35;
@@ -906,7 +980,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
           holdGift(bones,takePoint,direction,1-receive);
         }
         gift.material.uniforms.contact.value=smooth((delivery-.935)/.065);
-        const attention=smooth((delivery-.07)/.34);
+        const attention=smooth((delivery-.07)/.34)*(1-smooth(ascend/.38));
         watchGift(bones,figure.quaternion,gift.position,attention);
         lookAtGift(gift.position,attention,options.scrub);
 
@@ -929,6 +1003,29 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         orbitCamera.position.lerp(close.position,join);
         orbitCamera.quaternion.slerp(close.quaternion,join);
         orbitCamera.fov=THREE.MathUtils.lerp(42,49,finish);orbitCamera.updateProjectionMatrix();
+        if(ascend>0){
+          options.gestures?.ascend(ascend);
+          figure.position.y+=.46*smooth(ascend/.72);
+          figure.updateMatrixWorld(true);
+          const mount={position:new THREE.Vector3(),quaternion:new THREE.Quaternion()};
+          alignThought(mount);
+          const attach=smooth((ascend-.025)/.59);
+          gift.position.lerp(mount.position,attach);gift.quaternion.slerp(mount.quaternion,attach);
+          options.shadowBox?.(smooth((ascend-.1)/.7),gift.position);
+          const portraitDirection=new THREE.Vector3(Math.sin(.6252)*Math.cos(.1914),Math.sin(.1914),Math.cos(.6252)*Math.cos(.1914)).applyQuaternion(figure.quaternion);
+          const finalCamera=deliveryCamera.clone();
+          finalCamera.position.copy(mount.position).addScaledVector(portraitDirection,options.portraitRadius??Math.max(13,3.2/(.179*aspect)));
+          finalCamera.lookAt(mount.position);finalCamera.fov=20.3;finalCamera.updateProjectionMatrix();
+          finalCamera.projectionMatrix.elements[9]=-.2624;
+          const pull=smooth(ascend/.88);
+          orbitCamera.position.lerp(finalCamera.position,pull);orbitCamera.quaternion.slerp(finalCamera.quaternion,pull);
+          orbitCamera.fov=THREE.MathUtils.lerp(orbitCamera.fov,20.3,pull);orbitCamera.updateProjectionMatrix();
+          orbitCamera.projectionMatrix.elements[9]=-.2624*pull;
+          orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
+          shadowFloor.material.opacity*=1-smooth(ascend/.55);footShade.material.opacity*=1-smooth(ascend/.55);
+          visitor.visible=mask.visible=false;
+          sands.update(start,direction,walkDistance,daylight*(1-.82*smooth(ascend)));
+        }
       }
       // Anchor the feet to one scan line across all three memories.
       if(immersion>0){
@@ -963,6 +1060,15 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         if(visitor.visible)visitor.updateMatrixWorld(true);
         for(const skeleton of skeletons)skeleton.update();
       }
+      if(screen.visible){
+        sheet.updateWorldMatrix(true,false);orbitCamera.updateMatrixWorld();
+        const centre=sheet.localToWorld(new THREE.Vector3()).project(orbitCamera);
+        const corner=sheet.localToWorld(new THREE.Vector3(.5,.5,0)).project(orbitCamera);
+        const host=renderer.domElement.parentElement;
+        host?.style.setProperty('--screen-x',`${(centre.x*.5+.5)*100}%`);
+        host?.style.setProperty('--screen-y',`${(.5-centre.y*.5)*100}%`);
+        host?.style.setProperty('--screen-width',`${Math.abs(corner.x-centre.x)*100}%`);
+      }
       function renderLayers(target){
         renderer.setRenderTarget(target);
         renderer.render(scene,orbitCamera);
@@ -979,9 +1085,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group()){
         const size=renderer.getDrawingBufferSize(gift.material.uniforms.resolution.value);
         transmission.setSize(Math.round(size.x*.72),Math.round(size.y*.72));
         boundTransmission();transmission.scissorTest=true;
+        const showMask=mask.visible;
         gift.visible=mask.visible=false;
         renderLayers(transmission);
-        gift.visible=mask.visible=true;
+        gift.visible=true;mask.visible=showMask;
         transmission.scissorTest=false;
       }
       renderLayers(preview??null);

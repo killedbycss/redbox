@@ -1,6 +1,6 @@
-import {stationery,tabletop,rubberFinish,finish} from './memory-stationery.js?v=23';
+import {stationery,tabletop,rubberFinish,finish} from './memory-stationery.js?v=product-3';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {ease,debris} from './memory-motion.js?v=20';
+import {ease,debris} from './memory-motion.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 
 export function desk(m){

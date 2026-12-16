@@ -1,0 +1,19 @@
+{
+  "valid": false,
+  "scenario": "720p local WebRTC + hand inference",
+  "reason": "The local peer pair did not connect or decode video in the automated environment. Conference workload is not validated.",
+  "standaloneProbe": {
+    "connectionA": "new",
+    "connectionB": "new",
+    "ice": "new",
+    "iceGathering": "complete",
+    "offerVideoPort": 9,
+    "answerVideoPort": 9,
+    "advertisedCodecs": 14,
+    "localCandidates": 2,
+    "videoTrack": "live",
+    "videoReadyState": 0,
+    "inboundVideoStats": []
+  },
+  "note": "No personal camera or microphone was used. The diagnostic now stops with an explicit error if connection is not confirmed."
+}

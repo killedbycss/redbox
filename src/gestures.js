@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
-import { smooth } from './story.js';
+import { smooth } from './story.js?v=product-3';
+import {reach} from './hand-poses.js?v=product-3';
 
 const vector = (x,y,z) => new THREE.Vector3(x,y,z);
 const rotation = () => new THREE.Quaternion();
@@ -62,8 +63,8 @@ export function createGestures(figure) {
       b.node.updateWorldMatrix(false,true);
     }
     function authorPose(snapping,release=false) {
-      const arm = snapping ? vector(side*.38,-.79,.48) : vector(side*.245,-1,-.10);
-      const forearm = snapping ? vector(side*(release ? .27 : .19),.98,.11) : vector(side*.085,-1,.17);
+      const arm = snapping ? vector(side*.19,-.79,.48) : vector(side*.245,-1,-.10);
+      const forearm = snapping ? vector(side*(release ? .09 : .025),.98,.11) : vector(side*.085,-1,.17);
       const fingers = snapping ? vector(side*(release ? .32 : .12),.99,.05) : vector(-side*.035,-1,.10);
       const thumbSide = snapping ? vector(-side*.22,.08,-.97) : vector(-side*.17,.08,1);
       const hand = frame(fingers,thumbSide).multiply(palmFrame.clone().invert());
@@ -139,9 +140,18 @@ export function createGestures(figure) {
     figure.updateMatrixWorld(true);
   }
 
-  return {update(state) {
+  const shoulders=['L','R'].map(side=>bones.get('upperarm01'+side).node.getWorldPosition(vector()));
+  const chest=shoulders[0].clone().lerp(shoulders[1],.5).add(vector(0,-.72,.9));
+  for(const [side,sign] of [['L',1],['R',-1]]){
+    reach(bones,side,chest.clone().add(vector(sign*.15,sign*.028,0)),vector(sign*.42,-1,.3),vector(0,.93,.35),vector(0,-.2,1),1,.018);
+  }
+  for(const track of tracks){track.gather=track.node.quaternion.clone();track.node.quaternion.copy(track.opening);}
+  return {
+    opening(amount){for(const track of tracks)track.node.quaternion.copy(track.gather).slerp(track.opening,smooth(amount));},
+    ascend(progress){for(const track of tracks)track.node.quaternion.slerp(track.gather,smooth(progress/.22)*(1-smooth((progress-.2)/.3))).slerp(track.opening,smooth((progress-.22)/.55));},
+    update(state) {
     const lower = smooth((state.unfolding-.08)/.77);
-    const lift = smooth(state.finale/.29);
+    const lift = smooth((state.finale-.16)/.20);
     const release = smooth((state.finale-.395)/.022);
     const settle = smooth((state.finale-.66)/.29);
     for(const track of tracks) {

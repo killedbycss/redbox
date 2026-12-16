@@ -1,12 +1,20 @@
-import {palmInput} from './palm-input.js';
+import {palmInput} from './palm-input.js?v=product-3';
 
 const prompts={
   unfold:'Разведите ладони в стороны',box:'Поместите ладони по бокам коробки',scroll:'Ладонью вверх',orbit:'Ладонью влево или вправо',
   snap:'Щёлкните пальцами или взмахните вверх',clap:'Хлопните в ладоши',memory:'Ладонью влево или вправо'
 };
-export function handCamera(action,reset,context,track){
+const englishPrompts={unfold:'Spread both palms apart',box:'Place your palms beside the box',scroll:'Wave your palm upwards',orbit:'Swipe your palm left or right',snap:'Snap your fingers or wave up',clap:'Clap your hands',memory:'Swipe your palm left or right'};
+export function handCamera(action,reset,context,track,options={}){
   const button=document.querySelector('#hand-camera'),hint=document.querySelector('#hand-hint');
   let session,hide;
+  const en=()=>document.documentElement.lang==='en';
+  function label(title){
+    button.title=title;
+    const caption=button.querySelector('span');
+    if(!caption)button.textContent=title;
+    button.setAttribute('aria-label',caption?caption.textContent+' — '+title:title);
+  }
   function message(text){
     clearTimeout(hide);
     if(hint.textContent!==text)hint.textContent=text;
@@ -20,26 +28,24 @@ export function handCamera(action,reset,context,track){
     if(old)old.video.srcObject=null;
     clearTimeout(old?.timer);
     button.setAttribute('aria-pressed','false');
-    button.title='Управлять жестами';
-    button.setAttribute('aria-label',button.title);
+    label(en()?'Use gestures':'Управлять жестами');
     message(text);
     if(text)hide=setTimeout(()=>message(''),5500);
     reset();
   }
   async function start(){
-    const video=document.createElement('video');
+    const video=options.video??document.createElement('video');
     video.muted=video.playsInline=true;
     const current=session={video};
     const recognize=palmInput();
     reset();
     button.setAttribute('aria-pressed','true');
-    button.title='Выключить камеру';
-    button.setAttribute('aria-label',button.title);
-    message('Включаем камеру…');
+    label(en()?'Stop camera':'Выключить камеру');
+    message(en()?'Starting camera…':'Включаем камеру…');
     const fail=error=>{
       if(current!==session)return;
       console.warn('Hand input:',error);
-      stop(error.name==='NotAllowedError'?'Доступ к камере запрещён':'Камера или распознавание недоступны');
+      stop(error.name==='NotAllowedError'?(en()?'Camera permission denied':'Доступ к камере запрещён'):(en()?'Camera or hand tracking unavailable':'Камера или распознавание недоступны'));
     };
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
@@ -47,12 +53,15 @@ export function handCamera(action,reset,context,track){
       }});
       if(current!==session){stream.getTracks().forEach(t=>t.stop());return;}
       current.stream=stream;
-      stream.getVideoTracks()[0].onended=()=>{if(current===session)stop('Камера отключена');};
+      stream.getVideoTracks()[0].onended=()=>{if(current===session)stop(en()?'Camera stopped':'Камера отключена');};
       video.srcObject=stream;
       await video.play();
       if(current!==session)return;
-      message('Загружаем распознавание…');
-      const worker=current.worker=new Worker(new URL('./hand-worker.js',import.meta.url));
+      message(en()?'Loading hand tracking…':'Загружаем распознавание…');
+      const workerURL=new URL('./hand-worker.js',import.meta.url);
+      workerURL.searchParams.set('v','product-3');
+      workerURL.searchParams.set('delegate',new URLSearchParams(location.search).get('delegate')||'CPU');
+      const worker=current.worker=new Worker(workerURL);
       let sent=0,last=-1,misses=0,stage,feedback=0;
       const schedule=delay=>current.timer=setTimeout(capture,delay);
       const capture=async()=>{
@@ -63,7 +72,7 @@ export function handCamera(action,reset,context,track){
           schedule(230);
           return;
         }
-        if(performance.now()>feedback)message(prompts[stage]);
+        if(performance.now()>feedback)message((en()?englishPrompts:prompts)[stage]);
         if(video.currentTime===last){current.timer=setTimeout(capture,60);return;}
         last=video.currentTime;
         sent=performance.now();
@@ -77,14 +86,16 @@ export function handCamera(action,reset,context,track){
       worker.onmessage=({data})=>{
         if(current!==session)return;
         if(data.error){fail(data.error);return;}
+        current.delegate=data.delegate??current.delegate;
         if(data.ready){capture();return;}
         const now=performance.now();
+        options.inspect?.({landmarks:data.landmarks,latency:now-sent,stage,video,delegate:current.delegate});
         misses=data.landmarks.length?0:misses+1;
         track(data.landmarks,now);
         const signal=stage===context()&&recognize(data.landmarks,sent,stage);
         if(signal&&action(signal)){
           feedback=now+600;
-          message({spread:'↔',up:'↑',next:'←',previous:'→',snap:'Щелчок',touch:'Касание',clap:'Хлопок'}[signal]);
+          message((en()?{spread:'Spread',up:'Up',next:'Next',previous:'Previous',snap:'Snap',touch:'Touch',clap:'Clap'}:{spread:'Разведение рук',up:'Вверх',next:'Следующая грань',previous:'Предыдущая грань',snap:'Щелчок',touch:'Касание',clap:'Хлопок'})[signal]);
         }
         // A single transferable frame in flight. Never redraw WebGL for detector noise.
         const cost=now-sent;
@@ -95,4 +106,7 @@ export function handCamera(action,reset,context,track){
   button.onclick=()=>session?stop():start();
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&session)stop();});
   window.addEventListener('pagehide',()=>{if(session)stop();});
+  document.addEventListener('redbox:stop-camera',()=>{if(session)stop();});
+  document.addEventListener('redbox:language',()=>label(session?(en()?'Stop camera':'Выключить камеру'):(en()?'Use gestures':'Управлять жестами')));
+  return {start,stop,get active(){return !!session;}};
 }

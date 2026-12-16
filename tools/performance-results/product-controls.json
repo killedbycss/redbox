@@ -1,0 +1,8 @@
+{
+  "escape": {
+    "closed": true,
+    "focus": "settings-toggle"
+  },
+  "musicStarted": "true",
+  "musicStopped": "false"
+}

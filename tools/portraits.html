@@ -1,8 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Грани · Портреты</title>
+<style>
+body{background:#1c1b1b;color:#f5f1ed;font:15px system-ui,sans-serif;margin:0 auto;padding:3vw;max-width:1500px}
+header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:22px}
+h1{font:400 32px Georgia,serif;margin:0}
+button{background:none;color:inherit;font:inherit;border:1px solid #726967;border-radius:22px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:#f5f1ed;color:#211e1c}
+main{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+figure{margin:0;background:linear-gradient(145deg,#393536,#252325);border-radius:10px;overflow:hidden}
+img{width:100%;aspect-ratio:15/16;display:block}
+img:not([src]){visibility:hidden}
+figcaption{padding:14px;text-align:center}
+@media(max-width:850px){main{grid-template-columns:repeat(2,1fr);gap:8px}button{font-size:13px}figcaption{font-size:13px;padding:8px}}
+</style>
+<body>
+<template id="layout">
+<header><h1>Портреты</h1>
+<nav aria-label="Ракурс">
+<button data-angle="0">Анфас</button>
+<button data-angle=".68">Три четверти</button>
+<button data-angle="1.55">Профиль</button>
+<button data-angle="entry">Вход</button>
+<button data-angle="orbit">В грани</button>
+<button data-angle="exit">Выход</button>
+<button id="finish"></button>
+</nav></header>
+<main></main>
+</template>
 <script type="module">
-import {registerPortrait} from '../src/portrait-registration.js';
-import {finishPortrait} from '../src/portrait-finish.js';
+import {portraitSlots,portraitStudio,portraitAzimuth} from '../src/portrait-gallery.js?v=portraits-11';
+import {registerPortrait} from '../src/portrait-registration.js?v=9';
+import {finishPortrait} from '../src/portrait-finish.js?v=9';
 import * as T from '../vendor/three.module.js';
 import {GLTFLoader} from '../vendor/addons/loaders/GLTFLoader.js';
+const params=new URLSearchParams(location.search);
+const clay=params.has('clay');
+const orbitViews={entry:-.32,orbit:0,exit:.32};
 const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
 renderer.setSize(480,512);
 const scene=new T.Scene(),camera=new T.OrthographicCamera(-1.92,1.92,2.048,-2.048,.1,30);
@@ -11,15 +48,92 @@ for(const [x,y,z,p] of [[-4,5,6,3.65],[2,3,-4,3],[4,0,3,.45]]){
  const l=new T.DirectionalLight(0xffffff,p);l.position.set(x,y,z);scene.add(l);
 }
 window.renderBust=async(name,angle)=>{
- const {scene:bust}=await new GLTFLoader().loadAsync('../assets/gallery/'+name+'.glb');
- finishPortrait(bust,await registerPortrait(name));
+ const {scene:bust}=await new GLTFLoader().loadAsync('../assets/gallery/'+name+'.glb?v=11');
+ if(clay){
+   bust.traverse(n=>{
+     if(!n.isMesh)return;
+     n.material.vertexColors=false;
+     n.material.color.setHex(0xbcb6aa);
+     n.material.roughness=.81;
+   });
+ }else finishPortrait(bust,await registerPortrait(name));
+ if(Object.hasOwn(orbitViews,angle)){
+   const slot=portraitSlots.indexOf(name);
+   const theta=portraitAzimuth(slot,orbitViews[angle]);
+   const stage=new T.Scene();
+   const rig=portraitStudio(name,slot,0);
+   rig.visible=true;
+   stage.add(rig,bust);
+   // Equivalent lens distance at 1000 x 713, undoing the .48 model scale.
+   // Keep a tighter crop than the full scene so that the contour is visible.
+   const radius=(13+7*713/1000-4)/.48;
+   const view=new T.PerspectiveCamera(T.MathUtils.radToDeg(2*Math.atan(2.048/radius)),480/512,.1,80);
+   view.position.set(radius*Math.sin(theta),8.2,.55+radius*Math.cos(theta));
+   view.lookAt(0,8.2,.55);
+   view.projectionMatrix.elements[9]=.4/2.048;
+   renderer.render(stage,view);
+   stage.remove(bust);
+ }else{
  scene.add(bust);
  camera.position.set(11*Math.sin(angle),8.54,.56+11*Math.cos(angle));
  camera.lookAt(0,7.8,.56);
  renderer.render(scene,camera);
  scene.remove(bust);
+ }
  bust.traverse(n=>{if(n.isMesh){n.geometry.dispose();n.material.dispose()}});
  return renderer.domElement.toDataURL();
 };
 window.checkReady=true;
+if(new URLSearchParams(location.search).has('compare')||clay){
+ document.body.append(document.querySelector('#layout').content.cloneNode(true));
+ const names={musk:'Илон Маск',dostoevsky:'Фёдор Достоевский',tsoi:'Виктор Цой',
+   kojima:'Хидео Кодзима',aster:'Ари Астер',pasternak:'Борис Пастернак',socrates:'Сократ'};
+ const main=document.querySelector('main');
+ const finish=document.querySelector('#finish');
+ finish.textContent=clay?'С текстурами':'Без текстур';
+ finish.onclick=()=>{
+   params.delete(clay?'clay':'compare');
+   params.set(clay?'compare':'clay','');
+   location.search=params.toString();
+ };
+ const buttons=[...document.querySelectorAll('[data-angle]')];
+ const rows=Object.entries(names).map(([name,label])=>{
+   const figure=document.createElement('figure'),img=new Image(),caption=document.createElement('figcaption');
+   img.alt=label;
+   caption.textContent=label;
+   figure.append(img,caption);
+   main.append(figure);
+   return {name,img,caption,cache:new Map()};
+ });
+ let selection;
+ async function show(button){
+   const key=button.dataset.angle;
+   const angle=Object.hasOwn(orbitViews,key)?key:Number(key);
+   params.set('view',key);
+   history.replaceState(null,'','?'+params);
+   const token=selection=Symbol();
+   for(const b of buttons)b.setAttribute('aria-pressed',String(b===button));
+   main.setAttribute('aria-busy','true');
+   for(const row of rows){
+     const {cache,img,name,caption}=row;
+     if(!cache.has(angle))cache.set(angle,renderBust(name,angle));
+     try{
+       const frame=await cache.get(angle);
+       if(token!==selection)return;
+       img.src=frame;
+       caption.textContent=names[name];
+     }catch(error){
+       cache.delete(angle);
+       if(token!==selection)return;
+       caption.textContent=names[name]+' · Ошибка загрузки';
+       console.warn(error);
+     }
+   }
+   main.setAttribute('aria-busy','false');
+ }
+ for(const button of buttons)button.onclick=()=>show(button);
+ show(buttons.find(button=>button.dataset.angle===params.get('view'))??buttons[0]);
+}
 </script>
+</body>
+</html>

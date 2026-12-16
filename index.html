@@ -1,1 +1,85 @@
-<!doctype html><html lang="ru" data-opening><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000"><title>Грани</title><link rel="stylesheet" href="./style.css?v=dawn-1"></head><body><script src="./src/opening.js"></script><main id="experience" aria-label="Визуальная история о гранях человека"><canvas id="scene" aria-hidden="true"></canvas><button id="replay" type="button" aria-label="Повторить анимацию" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 10a8 8 0 1 1 1 6M4 4v6h6"/></svg></button><button id="tilt" type="button" aria-label="Включить реакцию на наклон телефона" title="Включить реакцию на наклон телефона" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="4" width="8" height="16" rx="2" transform="rotate(-21 12 12)"/><path d="M4 8a9 9 0 0 0 1 9m15-10a9 9 0 0 1 0 8"/></svg></button><button id="hand-camera" type="button" aria-label="Управлять жестами" aria-pressed="false" title="Управлять жестами"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 6h4l2-3h6l2 3h4v14H3z"/><circle cx="12" cy="13" r="4"/></svg></button><span id="hand-hint" role="status" hidden></span></main><script type="module" src="./src/scene.js?v=portraits-8"></script></body></html>
+<!doctype html>
+<html lang="ru" data-opening>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>Красная коробка</title>
+  <meta name="description" content="Ваше карманное измерение для творчества внутри коробки.">
+  <link rel="canonical" href="https://killedbycss.github.io/redbox/">
+  <link rel="alternate" hreflang="ru" href="https://killedbycss.github.io/redbox/">
+  <link rel="alternate" hreflang="en" href="https://killedbycss.github.io/redbox/en/">
+  <link rel="alternate" hreflang="x-default" href="https://killedbycss.github.io/redbox/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="Красная коробка">
+  <meta property="og:title" content="Красная коробка">
+  <meta property="og:description" content="Ваше карманное измерение для творчества внутри коробки.">
+  <meta property="og:url" content="https://killedbycss.github.io/redbox/">
+  <meta property="og:image" content="https://killedbycss.github.io/redbox/assets/social-preview.png">
+  <meta property="og:image:width" content="3060">
+  <meta property="og:image:height" content="1956">
+  <meta property="og:image:alt" content="Ваше новое пространство для творчества. Герой с красной коробкой.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Красная коробка">
+  <meta name="twitter:description" content="Ваше карманное измерение для творчества внутри коробки.">
+  <meta name="twitter:image" content="https://killedbycss.github.io/redbox/assets/social-preview.png">
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="./style.css?v=product-3">
+  <noscript><style>html[data-opening],html[data-opening] body{overflow:auto;background:white;color:#17120e}#experience,#pixel-wave,#read-story{display:none!important}#static-story{max-width:850px;margin:auto;padding:40px 24px;font:19px/1.6 Inter,Arial,sans-serif}#static-story a{color:#921b2b}.skip-link{display:none}</style></noscript>
+</head>
+<body>
+  <a class="skip-link" href="#read-story">Перейти к текстовой версии</a>
+  <script src="./src/opening.js?v=product-3"></script>
+  <main id="experience" aria-label="Красная коробка — интерактивная история" data-theme="light" data-layout="hero">
+    <canvas id="scene" aria-hidden="true"></canvas>
+    <header id="site-header">
+      <button type="button" id="brand" class="display-type" aria-label="Красная коробка — в начало">Красная коробка</button>
+      <button type="button" id="order" class="display-type red-button">Заказать</button>
+    </header>
+    <div id="editorial">
+      <div id="hero-copy"><h1 class="display-type"><span>Ваше новое</span><span>пространство для творчества</span></h1><p id="tagline" class="display-type">Карманное измерение<br>внутри коробки</p><button id="learn" type="button" class="display-type pill">Узнать больше</button></div>
+      <div id="scene-copy"><h2 id="scene-heading" class="display-type"></h2><p id="scene-description"></p></div>
+      <blockquote id="portrait-quote"><cite></cite><p></p><span aria-hidden="true">”</span></blockquote>
+      <div id="feature-copy"><p id="feature-label"></p><p id="feature-description"></p></div>
+      <p id="memory-credit"></p>
+      <p id="facet-caption" hidden></p>
+      <p id="food-mark" hidden>ISOCUT ®</p>
+      <label id="visitor-name-label" hidden><span class="sr-only">Ваше имя</span><input id="visitor-name" type="text" maxlength="48" autocomplete="given-name" placeholder="Впишите своё имя"></label>
+      <div id="limits-copy"></div>
+    </div>
+    <nav id="route-nav" aria-label="Маршрут истории"></nav>
+    <div id="story-controls"><button id="story-back" type="button" aria-label="Назад">←</button><button id="story-next" type="button" aria-label="Дальше">→</button></div>
+    <aside id="settings" aria-label="Настройки истории">
+      <div id="settings-panel" hidden>
+        <button id="accessibility" type="button"><span>Доступность</span><i aria-hidden="true">⊕</i></button>
+        <button id="music" type="button" aria-pressed="false"><span>Музыка</span><i aria-hidden="true">♪</i></button>
+        <button id="hand-camera" type="button" aria-pressed="false"><span>Попробуйте жесты!</span><i class="hand-icon" aria-hidden="true">✋</i></button>
+        <div class="settings-secondary"><button id="pause-motion" type="button" aria-pressed="false">Приостановить движение</button><button id="language" type="button" lang="en">EN</button></div>
+        <a id="gesture-lab-link" href="./tools/gesture-lab.html">Тестирование жестов ↗</a>
+      </div>
+      <button id="settings-toggle" type="button" aria-label="Настройки" aria-expanded="false" aria-controls="settings-panel"><span aria-hidden="true">+</span></button>
+    </aside>
+    <button id="replay" type="button" aria-label="Повторить анимацию" hidden disabled>↻</button>
+    <button id="tilt" type="button" aria-label="Включить реакцию на наклон телефона" hidden>↔</button>
+    <span id="hand-hint" role="status" hidden></span>
+    <p id="scene-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+  </main>
+  <section id="read-story" role="main" tabindex="-1" aria-labelledby="read-title" hidden>
+    <div class="read-toolbar"><button id="exit-accessibility" type="button">Вернуться к истории</button><button id="read-language" type="button">English</button></div>
+    <h1 id="read-title">Ваше пространство для творчества</h1>
+    <p id="read-intro"></p>
+    <div class="read-preferences"><label><input id="reduce-motion" type="checkbox"><span>Сократить движение</span></label><label><input id="high-contrast" type="checkbox"><span>Усилить контраст</span></label></div>
+    <nav id="read-nav" aria-label="Главы истории"></nav>
+    <div id="read-chapters"></div>
+    <p id="quote-disclaimer"></p><div id="read-quotes"></div>
+    <p id="read-keyboard"></p>
+  </section>
+  <noscript><main id="static-story"><h1>Красная коробка</h1><p>Ваше карманное измерение для творчества внутри коробки.</p><h2>Грани воображения</h2><p>В художественном мире проекта герой раскрывает красную коробку и встречает семь собеседников за цветными гранями. Здесь можно создавать миры, экспериментировать со звуком и возвращаться к воспоминаниям.</p><h2>Внутри коробки</h2><p>Герой садится в кресло. Боковые грани открывают звук, задняя — запах, вкус и прикосновение, передняя — зрение и память. Воспоминания переносят его к бесконечности, за рабочий стол и на вокзал.</p><h2>Ваша коробка</h2><p>Герой проходит в белую комнату и принимает белую коробку. Когда он кладёт руки по её сторонам, коробка окрашивается красной пиксельной волной, поднимается на голову, а герой раскрывает руки.</p><p>Для интерактивной 3D-истории нужен JavaScript.</p><a href="./en/" lang="en">English version</a></main></noscript>
+  <script type="module" src="./src/interface.js?v=product-3"></script>
+  <script type="module" src="./src/scene.js?v=product-3"></script>
+</body>
+</html>

@@ -95,6 +95,7 @@ export function applySkin(shader) {
 export function skinShadows(mesh) {
   mesh.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
   mesh.customDistanceMaterial=new THREE.MeshDistanceMaterial();
-  mesh.customDepthMaterial.onBeforeCompile=applySkin;
-  mesh.customDistanceMaterial.onBeforeCompile=applySkin;
+  const compile=shader=>{mesh.userData.headMotion?.(shader);applySkin(shader);};
+  mesh.customDepthMaterial.onBeforeCompile=compile;
+  mesh.customDistanceMaterial.onBeforeCompile=compile;
 }

@@ -1,7 +1,7 @@
 import * as T from '../vendor/three.module.js';
-import {miniature} from './miniature.js';
-import {ease} from './memory-motion.js';
-import {surface,pageSurface,pencilSurface,rubberSurface} from './desk-materials.js';
+import {miniature} from './miniature.js?v=product-3';
+import {ease} from './memory-motion.js?v=product-3';
+import {surface,pageSurface,pencilSurface,rubberSurface} from './desk-materials.js?v=product-3';
 
 let maps;
 export function deskReady(){

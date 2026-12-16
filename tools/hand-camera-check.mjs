@@ -51,6 +51,18 @@ console.log('Two-hand spread, reversed detection order, repeated waves and idle 
 for(const contact of [[palm(.46),palm(.54)],[palm(.50)]]){
   const clap=palmInput();
   assert.equal(clap([palm(.16),palm(.84)],100,'clap'),undefined);
-  assert.equal(clap(contact,615,'clap'),'clap');
+  if(contact.length===1){assert.equal(clap(contact,615,'clap'),undefined);assert.equal(clap(contact,700,'clap'),'clap');}
+  else assert.equal(clap(contact,615,'clap'),'clap');
 }
 console.log('Delayed clap and occlusion OK');
+const lost=palmInput();
+lost([palm(.16),palm(.84)],100,'clap');
+assert.equal(lost([palm(.5)],615,'clap'),undefined,'A single occluded frame is not a clap');
+assert.equal(lost([],700,'clap'),undefined);
+assert.equal(lost([palm(.5)],800,'clap'),undefined,'A missing observation resets occlusion confirmation');
+const swapped=palmInput(),other=palm(.9);
+other[12]={...other[0]};
+assert.equal(swapped([prep],0,'snap'),undefined);
+assert.equal(swapped([other],110,'snap'),undefined,'A different hand cannot release the prepared snap');
+const invalid=palmInput();
+assert.equal(invalid([[{x:NaN,y:0}]],0,'scroll'),undefined);

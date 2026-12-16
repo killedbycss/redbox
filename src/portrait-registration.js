@@ -34,33 +34,68 @@ const sources={
     float influence=.86;
   `
 };
+// Eye centre in pixels, pixels per unit across the eyes, roll, then
+// vertical anchors for nostrils and lip seam (model Y, atlas Y).
+const landmarks={
+  aster:     [[268,211,193,-6],[7.75,294,7.47,356]],
+  tsoi:      [[774,208,187, 5],[7.78,298,7.48,353]],
+  kojima:    [[1290,207,211,0],[7.83,311,7.59,366]],
+  pasternak: [[271,720,225,-7],[7.65,825,7.39,889]],
+  socrates:  [[782,701,208, 2],[7.94,768,7.55,832]]
+};
+const atlasProjection=`
+  float eyeY=8.20;
+  float noseY=anchors.x;
+  float mouthY=anchors.z;
+  float y=eyes.y+(eyeY-p.y)*(anchors.y-eyes.y)/(eyeY-noseY);
+  float below=anchors.y+(noseY-p.y)*(anchors.w-anchors.y)/(noseY-mouthY);
+  y=mix(y,below,smoothstep(-.055,.055,noseY-p.y));
+  y+=eyes.w*p.x;
+  float x=eyes.x+p.x*eyes.z;
+  vec2 coord=vec2(x/1536.,1.-y/1024.);
+  float bounds=(1.-smoothstep(91.,140.,abs(x-eyes.x)))
+    *smoothstep(-171.,-81.,y-eyes.y)*(1.-smoothstep(193.,240.,y-eyes.y));
+  vec3 photo=texture2D(sourcePortrait,coord).rgb*vec3(.95,.89,.82);
+  float influence=.955;
+  // Ease the residual studio exposure into the surrounding vertex colour.
+  photo=mix(photo,base,.21*(1.-smoothstep(-105.,-22.,y-eyes.y)));
+`;
 const cache=new Map();
 export async function registerPortrait(name){
-  if(!sources[name])return;
-  if(!cache.has(name))cache.set(name,(async()=>{
-    const url=new URL('../assets/gallery/'+name+'-relief.jpg',import.meta.url);
-    const texture=await new TextureLoader().loadAsync(url.href);
-    texture.colorSpace=SRGBColorSpace;
-    return {name,texture};
-  })().catch(error=>{
-    cache.delete(name);
-    console.warn('Using vertex pigments only',name,error);
-  }));
-  return cache.get(name);
+  const atlas=landmarks[name];
+  if(!sources[name]&&!atlas)return;
+  const file=atlas?'skin-atlas.jpg':name+'-relief.jpg';
+  if(!cache.has(file)){
+    const url=new URL('../assets/gallery/'+file,import.meta.url);
+    cache.set(file,new TextureLoader().loadAsync(url.href).then(texture=>{
+      texture.colorSpace=SRGBColorSpace;
+      return texture;
+    }).catch(error=>{
+      cache.delete(file);
+      console.warn('Using vertex pigments only',file,error);
+    }));
+  }
+  const texture=await cache.get(file);
+  if(texture)return {name,texture,atlas};
 }
 
 export function projectDetail(shader,source){
+  if(source.atlas){
+    shader.uniforms.eyes={value:source.atlas[0]};
+    shader.uniforms.anchors={value:source.atlas[1]};
+  }
   shader.uniforms.sourcePortrait={value:source.texture};
   shader.vertexShader='varying vec3 headSpace;\n'+shader.vertexShader.replace('#include <begin_vertex>',
     '#include <begin_vertex>\nheadSpace=position*3.+vec3(0.,7.8,.55);');
   shader.fragmentShader=`
     varying vec3 headSpace;
     uniform sampler2D sourcePortrait;
+    ${source.atlas?'uniform vec4 eyes, anchors;':''}
     float portraitSquare(float a){return a*a;}
     float sourceWeight;
     vec3 registerSurface(vec3 base,vec3 p){
-      ${sources[source.name]}
-      float coverage=bounds*smoothstep(1.18,1.405,p.z);
+      ${source.atlas?atlasProjection:sources[source.name]}
+      float coverage=bounds*smoothstep(1.065,1.36,p.z);
       sourceWeight=coverage*influence;
       return mix(base,photo,sourceWeight);
     }
