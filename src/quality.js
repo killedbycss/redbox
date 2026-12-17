@@ -19,8 +19,8 @@ if(globalThis.document)document.documentElement.dataset.quality=quality;
 
 // Change the raster size only after sustained misses. Ignore idle gaps,
 // the first frame after a resize and isolated long tasks.
-export function frameBudget(){
-  let total=0,late=0,level=0,stable=0;
+export function frameBudget(initialLevel=0){
+  let total=0,late=0,level=high?0:initialLevel,stable=0;
   return {
     observe(dt){
       if(high)return false;

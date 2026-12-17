@@ -6,7 +6,7 @@ import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
 import {createWhiteSands} from './white-sands.js?v=product-5';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=product-5';
+import {createMemoryWorlds} from './memory-worlds.js?v=product-17';
 import {createRoomProps} from './room-props.js?v=product-5';
 import {roomTextures,lightRoom} from './room-finishes.js?v=product-5';
 import {smooth} from './story.js?v=product-3';
@@ -663,6 +663,11 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       const focus=new THREE.Vector3(-.15,baselineCamera.position.y,-.028);
       startAim.multiplyScalar(focus.sub(baselineCamera.position).dot(startAim)).add(baselineCamera.position);
       orbitCamera.position.lerp(end,travel);
+      if(options?.pointer){
+        const weight=smooth((seconds-4)/3)*(1-smooth((seconds-20)/4));
+        orbitCamera.position.addScaledVector(roomRight,options.pointer.x*.105*weight);
+        orbitCamera.position.y-=options.pointer.y*.045*weight;
+      }
       orbitCamera.lookAt(startAim.lerp(target,travel));
       orbitCamera.fov=THREE.MathUtils.lerp(baselineCamera.fov,32.6,travel);
       orbitCamera.aspect=aspect;orbitCamera.updateProjectionMatrix();
@@ -1117,7 +1122,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         }
       }
       if(!preparing&&delivery>=.965&&gift.visible&&ascend===0)
-        options.boxType?.(gift,orbitCamera,true,smooth((delivery-.965)/.026));
+        options.boxType?.(gift,orbitCamera,true,smooth((delivery-.915)/.085));
       if(preparing){
         const programs=[prepareView(renderer,scene)];
         if(route>.33)programs.push(prepareView(renderer,actorScene));

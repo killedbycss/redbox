@@ -28,6 +28,7 @@ const thumb=tip(1),middle=tip(3);
 const gestures=createGestures(figure);
 const pos=name=>figure.getObjectByName(name).getWorldPosition(new Vector3());
 const points=()=>['L','R'].map(side=>pos('wrist'+side));
+
 const rest=points();
 let previous,previousSpan=0;
 for(let i=0;i<=100;i++){
@@ -39,7 +40,12 @@ for(let i=0;i<=100;i++){
   if(previous)for(let j=0;j<2;j++)assert.ok(previous[j].distanceTo(frame[j])<.17,'Unstable wrist');
   previous=frame;
 }
-for(let i=0;i<2;i++)assert.ok(previous[i].distanceTo(rest[i])<1e-4);
+gestures.update({unfolding:0,finale:0});
+for(const [i,side] of ['L','R'].entries()){
+  const wrist=pos('wrist'+side);
+  assert.ok(previous[i].distanceTo(wrist)<1e-4,'Pose jumps after flight');
+  assert.ok(wrist.distanceTo(rest[i])<1e-4,'Opening arms must match the original pose');
+}
 gestures.update({unfolding:1,finale:.36});
 const pinch=middle().distanceTo(thumb());
 gestures.update({unfolding:1,finale:.42});

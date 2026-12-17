@@ -1,17 +1,17 @@
-import {handCamera} from './hand-camera.js?v=product-13';
-import {createRoomIntro} from './room-intro.js?v=product-13';
+import {handCamera} from './hand-camera.js?v=product-18';
+import {createRoomIntro} from './room-intro.js?v=product-20';
 import { smooth } from './story.js?v=product-3';
 import {createLandingTimeline} from './landing-timeline.js?v=product-6';
-import { createGestures } from './gestures.js?v=product-16';
-import { createHeadMotion } from './head-motion.js?v=product-3';
+import { createGestures } from './gestures.js?v=product-21';
+import { createHeadMotion } from './head-motion.js?v=product-20';
 import { createFacets } from './facets.js?v=product-6';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js?v=product-3';
 import { createAcrylic, textureClay } from './materials.js?v=product-6';
-import { createMotion } from './motion.js?v=product-3';
-import {ui} from './interface.js?v=product-15';
-import {budget,frameBudget} from './quality.js?v=product-5';
+import { createMotion } from './motion.js?v=product-20';
+import {ui} from './interface.js?v=product-20';
+import {budget,frameBudget} from './quality.js?v=product-23';
 import {createWhiteSands} from './white-sands.js?v=product-5';
 
 
@@ -46,12 +46,21 @@ const ROOM_INTRO_ENABLED=false;
 const timeline=createLandingTimeline(ROOM_INTRO_ENABLED);
 let selectedSection=1;
 let pendingSection;
-let displayedPosition=window.scrollY;
+// Keep iOS browser chrome out of the story's scroll range.
+const touchScroll=matchMedia('(pointer:coarse)').matches;
+const scroller=touchScroll?document.createElement('div'):window;
+if(touchScroll){
+  scroller.id='story-scroll';
+  root.before(scroller);
+  scroller.append(root);
+}
+const scrollPosition=()=>touchScroll?scroller.scrollTop:window.scrollY;
+let displayedPosition=scrollPosition();
 let activeMode;
 const scrollTrack=document.createElement('div');
 scrollTrack.id='scroll-track';scrollTrack.setAttribute('aria-hidden','true');
-scrollTrack.style.height=`${window.innerHeight+timeline.length}px`;
-document.body.append(scrollTrack);
+scrollTrack.style.height=`${(touchScroll?0:window.innerHeight)+timeline.length}px`;
+(touchScroll?scroller:document.body).append(scrollTrack);
 history.scrollRestoration='manual';
 let loading=true,loadTime=0,auto,arriving=false,touchStart=-Infinity;
 const orbitPart=timeline.parts.find(p=>p.name==='orbit');
@@ -155,7 +164,14 @@ function placeBoxType(box,view,ending=false,alpha=1){
   boxTypeGroup.setAttribute('transform',`matrix(${(b.x-a.x)/100} ${(b.y-a.y)/100} ${(c.x-a.x)/100} ${(c.y-a.y)/100} ${a.x} ${a.y})`);
   if(boxType.dataset.ending!==String(ending)){
     boxType.dataset.ending=String(ending);
-    boxTypeGroup.firstElementChild.setAttribute('y',ending?'49':ui.lang==='en'?'21':'16');
+    const title=boxTypeGroup.firstElementChild;
+    title.style.fontSize='100px';
+    const length=title.getComputedTextLength();
+    if(!length){delete boxType.dataset.ending;return;}
+    title.style.fontSize=8800/length+'px';
+    const bounds=title.getBBox();
+    const baseline=Number(title.getAttribute('y'))-bounds.y;
+    title.setAttribute('y',baseline+(ending?44-bounds.height/2:5));
   }
 }
 seatedOptions.boxType=placeBoxType;
@@ -258,9 +274,13 @@ function ease(value) {
   const t = clamp(value);
   return t * t * (3 - 2 * t);
 }
-function inOut(value) {
-  const t = clamp(value);
-  return t * t * t * (t * (6 * t - 15) + 10);
+// Smooth acceleration and braking with a steady middle section.
+function flightProgress(t){
+  const ramp=.31;
+  const start=u=>ramp*u*u*u*(1-.5*u)/(1-ramp);
+  if(t<ramp)return start(t/ramp);
+  if(t>1-ramp)return 1-start((1-t)/ramp);
+  return (t-.5*ramp)/(1-ramp);
 }
 
 const waveStart = 90;
@@ -276,8 +296,9 @@ let motionTime = 0;
 let ready = false, galleryReady=false, preparedWorlds=0;
 let deferredNavigation;
 
-const motion = createMotion(canvas, document.querySelector('#tilt'), ()=>{
-  if(activeMode==='portrait')requestSway();
+let hoverTime=0,pointerRoom=false;
+const motion = createMotion(canvas, ()=>{
+  if(!ui.reduced&&(activeMode==='portrait'||pointerRoom))requestSway();
 });
 
 function centerCubeSilhouette() {
@@ -299,14 +320,20 @@ function centerCubeSilhouette() {
 
 function sizeAndCamera(progress) {
   const descent = smooth((storyState.unfolding-.12)/.65);
-  const cameraResponse = 1-smooth(storyState.unfolding/.12);
-  const elevation = lerp(Math.PI / 2 - .0001, .1914*(1-descent), progress) - .040 * motion.current.y*cameraResponse;
+  const cameraResponse = 1-smooth(storyState.unfolding/.65);
+  const elevation = lerp(Math.PI / 2 - .0001, .1914*(1-descent), progress) - .008 * motion.current.y*cameraResponse;
   const azimuth = THREE.MathUtils.lerp(.6252,faceAngle,smooth((storyState.unfolding-.74)/.26)) * progress
-    - 2*Math.PI*facets.orbitPosition(storyState.orbit) + .025*motion.current.x*cameraResponse;
+    - 2*Math.PI*facets.orbitPosition(storyState.orbit) + .017*motion.current.x*cameraResponse;
   const startRadius = overheadDistance + cubeHeight / 2;
   const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   // Keep the original three-quarter portrait. On narrow screens allow room for both hands.
-  let figureRadius = 13.9;
+  // Keep the feet above the shortcut rows at the bottom of the hover cycle.
+  const compact=camera.aspect<.8||width<=760;
+  const headY=compact?.365:.325;
+  const footer=compact?Math.max(.17,134/height):Math.max(.13,88/height);
+  const roomBelow=Math.max(.30,1-headY-footer);
+  const fullHeight=8.75/(2*halfFov*roomBelow)-1.2;
+  let figureRadius = lerp(13.9,fullHeight,1-smooth(storyState.unfolding/.65));
   for (const tip of openingTips) {
     figureRadius = Math.max(figureRadius,tip.depth+Math.abs(tip.x)/(.90*halfFov*camera.aspect),
       tip.depth-tip.y/(1.12*halfFov));
@@ -325,7 +352,7 @@ function sizeAndCamera(progress) {
   const eyeOffset = (eyeHeight-pivot.y)*descent;
   camera.position.y += eyeOffset;
   camera.lookAt(pivot.x, lerp(tileY, pivot.y + eyeOffset, progress), pivot.z);
-  camera.projectionMatrix.elements[9] = progress*lerp(-.213, .045 + .15*(1-smooth((camera.aspect-.58)/.5)), descent);
+  camera.projectionMatrix.elements[9] = progress*lerp(lerp(2*headY-1,-.213,smooth(storyState.unfolding/.65)), .045 + .15*(1-smooth((camera.aspect-.58)/.5)), descent);
   centerCubeSilhouette();
   if (descent > 0) camera.projectionMatrix.elements[8] *= 1-descent;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -375,7 +402,11 @@ function render(glass) {
       }
       renderer.setRenderTarget(backdrop);
       renderer.setClearColor(0xffffff, 1);
+      // The closed box only samples the head and the white background.
+      const terrain=openingSands.root.visible;
+      if(opening===0)openingSands.root.visible=false;
       renderer.render(scene, camera);
+      openingSands.root.visible=terrain;
     }
     if (opening > .30) {
       // In the closed ring every lens is inside a band around the eyes.
@@ -456,13 +487,12 @@ function draw(time) {
   cube.position.y = tileY - cubeHeight * redGrowth / 2;
   ruby.uniforms.glass.value = ease((flight - .12) / .66);
   if(sculpture && time>=joinEnd){
-    updateCharacter(Math.max(0,(time-flightStart)/1000));
+    updateCharacter(Math.max(0,(time-flightStart)/1000),flight);
     renderer.shadowMap.needsUpdate=true;
-    gestures.opening((flight-.08)/.86);
   }
-  sizeAndCamera(inOut(flight));
+  sizeAndCamera(flightProgress(flight));
   render(ruby.uniforms.glass.value);
-  const ink=inOut((flight-.54)/.46);
+  const ink=smooth((flight-.30)/.70);
   placeBoxType(cube,camera,false,ink);
   // Move within the face coordinate system so the type stays pinned during flight.
   if(ink>0&&ink<1)boxTypeGroup.firstElementChild.setAttribute('transform',`translate(0 ${4*(1-ink)})`);
@@ -473,7 +503,22 @@ const screenStop=timeline.parts.find(part=>part.name==='approach').start+154;
 const whiteEntry=timeline.parts.find(part=>part.name==='white-walk').start;
 const clapStop=seatedAt(19.65);
 const visitorName=document.querySelector('#visitor-name');
-let idleName;
+let idleName,focusedAtName=false;
+function focusOnArrival(){
+  if(!touchScroll||focusedAtName||playing||auto||ui.reading||loading||
+    Math.abs(displayedPosition-nameStop)>1||Math.abs(scrollPosition()-nameStop)>1||
+    !root.hasAttribute('data-naming')||!document.querySelector('#settings-panel').hidden)return;
+  focusedAtName=true;
+  visitorName.focus({preventScroll:true});
+  navigator.virtualKeyboard?.show?.();
+}
+// A trusted tap can open the keyboard on browsers that block scripted focus.
+if(touchScroll)canvas.addEventListener('touchend',event=>{
+  if(!root.hasAttribute('data-naming')||Math.abs(displayedPosition-nameStop)>1||
+    !swipe||Math.abs(swipe.clientY-event.changedTouches[0].clientY)>10||
+    Math.abs(swipe.clientX-event.changedTouches[0].clientX)>10)return;
+  visitorName.focus({preventScroll:true});
+},{passive:true});
 visitorName.addEventListener('input',()=>{
   if(playing)playback(false);
   emptyNameHold=0;
@@ -607,17 +652,18 @@ canvas.addEventListener('touchend',e=>{
   swipe=null;
 },{passive:true});
 window.addEventListener('touchmove',()=>{if(!auto?.locked){auto=null;arriving=false;}},{passive:true});
-window.addEventListener('scroll',requestSway,{passive:true});
+scroller.addEventListener('scroll',requestSway,{passive:true});
 function requestSway(){
   if(!frame)frame=requestAnimationFrame(animateLanding);
 }
 
-function updateCharacter(seconds){
+function updateCharacter(seconds,flight){
   headMotion.update(seconds,!reduced.matches,storyState,motion.current);
-  gestures.update(storyState);
+  if(flight===undefined)gestures.update(storyState);
+  else gestures.opening((flight-.08)/.86);
   const takeoffTime=seconds-flightDuration/1000+.65;
   const takeoff=smooth(takeoffTime/1.8);
-  const lift=reduced.matches?0:.46*takeoff*(1-smooth(storyState.unfolding/.8));
+  const lift=reduced.matches?0:(.22+.055*Math.sin(takeoffTime*1.18))*takeoff*(1-smooth(storyState.unfolding/.55));
   if(studioMode)poseStudio(storyState.orbit);
   sculpture.position.y=lift;cube.position.y=pivot.y+lift;facets.group.position.y=pivot.y+lift;
 }
@@ -632,7 +678,7 @@ function canonicalPortrait(){
   tileGroup.visible=redProfile.visible=cube.visible=facets.group.visible=false;
   facets.group.position.y=pivot.y;sizeAndCamera(1);
 }
-const adaptive=frameBudget();
+const adaptive=frameBudget(1);
 let stationTimer,settleTimer;
 let width=0,height=0,raster=0;
 function resolutionFor(scale){
@@ -650,7 +696,7 @@ function playback(enabled){
   playing=enabled;
   playhead=displayedPosition;
   playButton.setAttribute('aria-pressed',String(enabled));
-  playButton.querySelector('i').textContent=enabled?'Ⅱ':'▶';
+
   if(enabled)requestSway();
 }
 playButton.onclick=()=>{
@@ -669,21 +715,26 @@ function animateLanding(now){
   frame=0;
 
   const elapsed=motionTime?Math.max(0,now-motionTime):16;
-  const delta=Math.min(250,elapsed);
+  const delta=Math.min(64,elapsed);
   motionTime=now;
   if(!ready||ui.reading||document.hidden)return;
   const renderStarted=reviewMetrics?performance.now():0;
   clearTimeout(settleTimer);
-  const changed=adaptive.observe(elapsed);
-  if(changed||elapsed<=330)resolutionFor(adaptive.scale);
-  if(wave?.isConnected){
+  // Keep the buffers allocated during warm-up throughout the camera move.
+  if(!loading&&(displayedPosition>0||playing||auto)){
+    const changed=adaptive.observe(elapsed);
+    if(changed||elapsed<=330)resolutionFor(adaptive.scale);
+  }
+  const handoff=wave?.isConnected;
+  if(handoff){
     if(loading)loadTime=joinStart;
     wave.done();
   }
   if(loading){
-    if(window.scrollY)window.scrollTo({top:0,behavior:'instant'});
+    hoverTime=0;
+    if(scrollPosition())scroller.scrollTo({top:0,behavior:'instant'});
     if(!activeMode){canonicalPortrait();activeMode='portrait';motion.begin();shadowPrepared=false;}
-    loadTime=reduced.matches?flightEnd:Math.min(flightEnd,loadTime+delta);
+    loadTime=reduced.matches?flightEnd:Math.min(flightEnd,loadTime+(handoff?0:Math.min(delta,36)));
     storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};opening=0;
     draw(loadTime);
     root.dataset.phase='pixels';
@@ -692,11 +743,11 @@ function animateLanding(now){
       if(pendingSection===6){pendingSection=undefined;document.querySelector('#order').click();}
       else if(pendingSection){selectSection(pendingSection);pendingSection=undefined;}
     }
-    ui.render({loading:true});
+    if(!root.hasAttribute('data-loading'))ui.render({loading:true});
     requestSway();return;
   }
-  const moving=motion.step(delta);
-  let target=Math.max(0,Math.min(availablePosition(),window.scrollY));
+  const moving=motion.step(delta,ui.reduced);
+  let target=Math.max(0,Math.min(availablePosition(),scrollPosition()));
   const handStage=palmSpeed&&!playing&&!auto&&now-palmFrame<260&&context();
   const driving=handStage&&(palmSpeed<0||handStage==='scroll'||handStage==='unfold');
   if(driving){
@@ -716,29 +767,29 @@ function animateLanding(now){
       }
     }else emptyNameHold=0;
     target=displayedPosition=THREE.MathUtils.clamp(next,0,availablePosition());
-    window.scrollTo({top:target,behavior:'instant'});
+    scroller.scrollTo({top:target,behavior:'instant'});
   }
   if(playing&&!auto){
     playhead=Math.min(availablePosition(),playhead+Math.min(delta,80)*.105);
     target=playhead;
-    window.scrollTo({top:target,behavior:'instant'});
+    scroller.scrollTo({top:target,behavior:'instant'});
     if(target>=timeline.length)playback(false);
   }
   if(!playing&&!auto&&!namePassed&&displayedPosition<=nameStop&&target>nameStop){
     const excess=target-nameStop;
     target=nameStop;
     if(displayedPosition>=nameStop-2)scrollAtName+=excess;
-    window.scrollTo({top:nameStop,behavior:'instant'});
+    scroller.scrollTo({top:nameStop,behavior:'instant'});
     if((displayedPosition>=nameStop-2&&visitorName.value.trim())||scrollAtName>=1300)seat();
   }
   if(auto){
-    auto.elapsed+=Math.max(0,now-auto.last);
+    auto.elapsed+=Math.min(64,Math.max(0,now-auto.last));
     auto.last=now;
     const f=Math.min(1,auto.elapsed/auto.duration);
     const blend=auto.snap?(f<.23?.60*smooth(f/.23):.60+.40*(f-.23)/.77):
       arriving&&auto.to===seatedAt(8)?f:smooth(f);
     displayedPosition=target=lerp(auto.from,auto.to,blend);
-    window.scrollTo({top:target,behavior:'instant'});
+    scroller.scrollTo({top:target,behavior:'instant'});
     if(f>=1){
       auto=null;
       if(arriving&&target===orbitPart.end)seat();
@@ -758,6 +809,8 @@ function animateLanding(now){
   }
   const state=timeline.sample(displayedPosition);
   ui.render(state);
+  if(!root.hasAttribute('data-naming'))focusedAtName=false;
+  else if(target===displayedPosition)focusOnArrival();
   if(state.name!=='delivery'||state.progress<.42)touchStart=-Infinity;
   if(state.position<=nameStop&&!auto?.snap)namePassed=false;
   if(state.position<nameStop-2){scrollAtName=0;emptyNameHold=0;}
@@ -773,6 +826,8 @@ function animateLanding(now){
     if(activeMode==='intro')roomIntro.begin(camera);
     motion.finish();
   }
+  const floating=state.mode==='portrait'&&state.story.unfolding<.55&&!ui.reduced;
+  pointerRoom=state.mode==='seated'&&state.seconds>4&&state.seconds<24;
   if(state.mode==='portrait'){
     if(sculpture.parent!==scene)scene.add(sculpture);
     root.style.backgroundColor='#fff';
@@ -780,16 +835,18 @@ function animateLanding(now){
     ruby.uniforms.glass.value=1;
     tileGroup.visible=redProfile.visible=false;
     cube.scale.setScalar(1);cube.visible=opening===0;sculpture.visible=true;
-    updateCharacter(flightDuration/1000+(displayedPosition-timeline.anchors[2])/600);
+    if(floating)hoverTime+=delta/1000;
+    updateCharacter(flightDuration/1000+hoverTime+(displayedPosition-timeline.anchors[2])/600);
     openingSands.update(new THREE.Vector3(0,openingFloor,0),new THREE.Vector3(0,0,-1),18,(1-smooth(storyState.unfolding/.2))*.15);
     renderer.shadowMap.needsUpdate=true;sizeAndCamera(1);render(1);
     placeBoxType(cube,camera,false,1-smooth(state.position/370));
-    motion.setCameraEnabled(state.position<1);
+
   }else if(state.mode==='intro'){
     root.style.backgroundColor='#fff';
     roomIntro.render(state.introTime,sculpture,camera.aspect,motion.current);
   }else{
-    root.style.backgroundColor='#000';motion.setCameraEnabled(false);
+    root.style.backgroundColor='#000';
+    seatedOptions.pointer=pointerRoom?motion.current:null;
     roomIntro.showSeated((state.seconds-8)*1000,sculpture,camera,camera.aspect,state.route,state.release,seatedOptions);
   }
   if(root.dataset.phase!==state.name)root.dataset.phase=state.name;
@@ -801,7 +858,7 @@ function animateLanding(now){
   if(state.name==='seated'&&state.seconds>=42.5&&state.seconds<52){
     stationTimer=setTimeout(requestSway,1005-Date.now()%1000);
   }
-  if((driving||playing||auto||displayedPosition!==target||(moving&&state.mode==='portrait'))&&!ui.paused)requestSway();
+  if((driving||playing||auto||displayedPosition!==target||floating||(moving&&(state.mode==='portrait'||pointerRoom)))&&!ui.paused)requestSway();
   else {
     window.redboxPerf?.idle?.();
     if(raster<budget.ratio(width,height))settleTimer=setTimeout(()=>{
@@ -815,14 +872,14 @@ THREE.DefaultLoadingManager.onLoad=(...args)=>{previousLoad?.(...args);requestSw
 
 
 function resize() {
-  scrollTrack.style.height=`${window.innerHeight+timeline.length}px`;
+  scrollTrack.style.height=`${(touchScroll?0:window.innerHeight)+timeline.length}px`;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h||w===width&&h===height)return;
   width=w;height=h;
   camera.aspect=width/height;
   camera.updateProjectionMatrix();
   planGrid();
-  raster=0;resolutionFor(1);
+  raster=0;resolutionFor(adaptive.scale);
   if(ready){
     if(activeMode==='intro'||activeMode==='seated')roomIntro.reframe(camera);
     requestSway();
@@ -850,7 +907,7 @@ function selectSection(section){
   arriving=false;auto=null;loading=section===1;loadTime=0;touchStart=-Infinity;
   document.documentElement.toggleAttribute('data-opening',loading);
   activeMode=undefined;displayedPosition=at;
-  window.scrollTo({top:at,behavior:'instant'});
+  scroller.scrollTo({top:at,behavior:'instant'});
   if(section===1){
     visitorName.value='';visitorName.dispatchEvent(new Event('input'));namePassed=false;scrollAtName=0;
     root.dataset.section='1';
@@ -884,13 +941,13 @@ ui.connect({
     orderTimer=setTimeout(()=>{
       touchStart=-Infinity;
       displayedPosition=deliveryPart.start+.78*(deliveryPart.end-deliveryPart.start);
-      window.scrollTo({top:displayedPosition,behavior:'instant'});requestSway();
+      scroller.scrollTo({top:displayedPosition,behavior:'instant'});requestSway();
       setTimeout(()=>root.classList.remove('order-transition'),100);orderTimer=undefined;
     },ui.reduced?0:560);
   }
 });
 if(new URLSearchParams(location.search).has('review'))window.redboxReview={
-  seek(position){playback(false);loading=false;auto=null;arriving=false;displayedPosition=Math.max(0,Math.min(timeline.length,position));document.documentElement.removeAttribute('data-opening');window.scrollTo(0,displayedPosition);requestSway();},
+  seek(position){playback(false);loading=false;auto=null;arriving=false;displayedPosition=Math.max(0,Math.min(timeline.length,position));document.documentElement.removeAttribute('data-opening');scroller.scrollTo(0,displayedPosition);requestSway();},
   get ready(){return ready&&galleryReady&&preparedWorlds===3;},
   get heroReady(){return ready;},get renderer(){return renderer;},get timeline(){return timeline;},
   reset(){reviewMetrics.frames.length=reviewMetrics.cpu.length=0;},
@@ -916,7 +973,6 @@ async function prepare(){
   wave.progress(.38);
   await yieldPaint();
   sculpture = bust;
-  openingFloor=new THREE.Box3().setFromObject(sculpture,true).min.y-.08;
   restRotation.copy(sculpture.quaternion);
   sculpture.updateMatrixWorld(true);
   // Measure the opening hands in the portrait camera frame, including fingertip length.
@@ -945,6 +1001,11 @@ async function prepare(){
   wave.progress(.46);
   await yieldPaint();
   gestures = createGestures(sculpture);
+  // The pointed toes extend below the exported standing pose.
+  gestures.update({unfolding:0,finale:0});
+  sculpture.updateMatrixWorld(true);
+  openingFloor=new THREE.Box3().setFromObject(sculpture,true).min.y-.32;
+  gestures.update({unfolding:1,finale:0});
   seatedOptions.gestures=gestures;
   textureClay(sculpture, transmittedShadow, cube.position);
   scene.add(sculpture);
@@ -959,6 +1020,8 @@ async function prepare(){
   // hides this pass, so only shade a small tile on the default surface.
   renderer.setScissor(0,0,24,24);
   renderer.setScissorTest(true);
+  const gallery=facets.preload();
+  gallery.then(()=>{galleryReady=true;if(ready)resumeNavigation();},error=>ui.fail(error));
   const samples=[0,460,810,1240,4860];
   for(const [i,position] of samples.entries()){
     storyState=timeline.sample(position).story;opening=storyState.unfolding;
@@ -968,20 +1031,27 @@ async function prepare(){
     await yieldPaint();
   }
   canonicalPortrait();
-  seatedOptions.onPrepare=value=>wave?.progress?.(.66+.32*value);
-  // Decode the gallery while the room shaders compile. Both use the same
-  // renderer, so keep the actual memory-world draws after the warm-up.
-  const gallery=facets.preload();
-  gallery.then(()=>{galleryReady=true;if(ready)resumeNavigation();},error=>ui.fail(error));
+  seatedOptions.onPrepare=value=>wave?.progress?.(.66+.16*value);
   await roomIntro.preload(4,sculpture,camera,{...seatedOptions,skipMemories:true});
+  // Creating each world blocks the main thread even inside an idle callback.
+  // Finish these draws before the visible camera movement starts.
+  await roomIntro.prepareMemories(camera.aspect,count=>{
+    preparedWorlds=count;
+    wave.progress(.82+.16*count/3);
+  });
   renderer.setScissorTest(false);
   canonicalPortrait();activeMode=undefined;
+  // Upload the tile grid and draw the exact handoff frame under the loader.
+  if(loading&&!reduced.matches){
+    activeMode='portrait';motion.begin();shadowPrepared=false;
+    storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};opening=0;
+    draw(joinStart);
+    await yieldPaint();
+  }
   await Promise.race([document.fonts.ready,new Promise(resolve=>setTimeout(resolve,1200))]);
   await wave.finish();
   ready=true;
-  const reportFailure=error=>ui.fail(error);
   if(galleryReady)resumeNavigation();
-  roomIntro.prepareMemories(camera.aspect,count=>{preparedWorlds=count;resumeNavigation();}).catch(reportFailure);
   const shortcut=new URLSearchParams(location.search).get('memory');
   const at={ouroboros:18250,eraser:26250,past:34250}[shortcut];
   if(Number.isFinite(at)&&!pendingSection){deferredNavigation={to:seatedAt(8+at/1000+2.5),duration:1};loading=false;document.documentElement.removeAttribute('data-opening');requestSway();return;}

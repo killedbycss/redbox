@@ -1,13 +1,13 @@
-import {createRoomIntro} from './room-intro.js?v=product-3';
+import {createRoomIntro} from './room-intro.js?v=product-20';
 import { createStory, smooth } from './story.js?v=product-3';
-import { createGestures } from './gestures.js?v=product-3';
-import { createHeadMotion } from './head-motion.js?v=product-3';
+import { createGestures } from './gestures.js?v=product-20';
+import { createHeadMotion } from './head-motion.js?v=product-20';
 import { createFacets } from './facets.js?v=product-3';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js?v=product-3';
 import { createAcrylic, textureClay } from './materials.js?v=product-3';
-import { createMotion } from './motion.js?v=product-3';
+import { createMotion } from './motion.js?v=product-20';
 const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
 
 const root = document.querySelector('#experience');
@@ -203,7 +203,7 @@ let motionTime = 0;
 let lastTime = 0;
 let ready = false;
 
-const motion = createMotion(canvas, document.querySelector('#tilt'), requestSway);
+const motion = createMotion(canvas, requestSway);
 
 function centerCubeSilhouette() {
   camera.projectionMatrix.elements[8] = 0;
@@ -393,7 +393,6 @@ function sway(now) {
       introStart=now;
     }
     motionTime=now;
-    motion.setCameraEnabled(true);
     if(now-introStart>=19500){SEATED_ONLY=true;markSection(4);introStart=now-(now-introStart-19500);frame=requestAnimationFrame(tick);return;}
     roomIntro.render(Math.min(now-introStart,roomIntro.duration),sculpture,root.clientWidth/root.clientHeight,motion.current);
     replay.disabled=false;
@@ -408,7 +407,6 @@ function sway(now) {
     });
   }
   opening = storyState.unfolding;
-  motion.setCameraEnabled(storyState.phase==='waiting');
   motionTime = now;
   updateCharacter(Math.max(0,(now-portraitStart)/1000));
   renderer.shadowMap.needsUpdate = true;

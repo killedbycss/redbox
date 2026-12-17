@@ -94,3 +94,21 @@ assert.equal(drive([open,fist],2100),0);
 assert.equal(drive([open,open],2200),0);
 assert.equal(drive([open,open],2360),1);
 console.log('Hold, brake, reverse, tracking loss and mixed hands OK');
+
+// A foreshortened open hand, followed by one uncertain tracking sample.
+const tilted=palm(.5),uncertain=palm(.5);
+for(const tip of [8,12,16,20]){
+  tilted[tip].y=tilted[tip-2].y-.019;
+  uncertain[tip].y=uncertain[tip-2].y+.01;
+}
+uncertain[8]=open[8];
+const forward=palmDrive();
+assert.equal(forward([tilted],0),0);
+assert.equal(forward([tilted],105),1);
+assert.equal(forward([uncertain],170),1);
+assert.equal(forward([uncertain],240),0);
+assert.equal(forward([],260),0);
+const shortClap=palmInput();
+assert.equal(shortClap([palm(.43),palm(.57)],0,'clap'),undefined);
+assert.equal(shortClap([palm(.46),palm(.54)],85,'clap'),'clap');
+console.log('Tilted hand, brief ambiguity and compact clap OK');

@@ -4,19 +4,18 @@
   grid.setAttribute('role','progressbar');
   const requested=new URLSearchParams(location.search).get('lang');
   const html=document.documentElement;
-  const preferred=(navigator.languages||[navigator.language]).find(l=>/^(ru|en)(-|$)/i.test(l));
-  html.lang=['ru','en'].includes(requested)?requested:html.lang==='en'?'en':preferred?.slice(0,2).toLowerCase()||'en';
-  const english=()=>html.lang==='en';
-  const copy=english()?[
-    'This site is a media performance set in a fictional world. No offence is intended. The use of famous names is a sign of respect.',
-    'Loading the site from the dark archives: ',
-    'Music — Lotus Quiet, Lopkerjo, CC-BY, Free Music Archive'
-  ]:[
-    'Этот сайт — медиа-перформанс, существующий в вымышленном мире и никого не хочет оскорбить. Нахождение здесь известных имён лишь проявление уважения',
-    'Загрузка сайта из тёмных архивов: ',
-    'Песня — Lotus Quiet, Lopkerjo, CC-BY, Free Music Archive'
+  const preferred=(navigator.languages||[navigator.language]).find(l=>/^(ru|en|es|zh)(-|$)/i.test(l));
+  html.lang=['ru','en','es','zh'].includes(requested)?requested:html.lang==='en'?'en':preferred?.slice(0,2).toLowerCase()||'en';
+  const local=(ru,en,es,zh)=>({ru,en,es,zh})[html.lang];
+  const copy=[
+    local('Этот сайт — медиа-перформанс в вымышленном мире. Известные имена упоминаются из уважения. Авторы не хотят никого обидеть.',
+      'This site is a media performance set in a fictional world. No offence is intended. The use of famous names is a sign of respect.',
+      'Esta obra multimedia es ficticia. Los nombres de personas conocidas se usan como homenaje, sin intención de ofender.',
+      '本作品是一场虚构的多媒体演出。提及名人是为了表达敬意，无意冒犯。'),
+    local('Загрузка сайта из тёмных архивов: ','Loading the site from the dark archives: ','Cargando desde los archivos oscuros… ','正在从暗黑档案中加载… '),
+    local('Песня','Music','Música','音乐')+' — Lotus Quiet, Lopkerjo, CC-BY, Free Music Archive'
   ];
-  grid.setAttribute('aria-label',copy.join(' ').replace(copy[1],english()?'Loading':'Загрузка'));
+  grid.setAttribute('aria-label',copy.join(' ').replace(copy[1],local('Загрузка','Loading','Cargando','加载中')));
   let progress=0,tiles=[],shown=0,timers=[],counter;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const clear=()=>{timers.forEach(clearTimeout);timers=[];};
@@ -128,15 +127,15 @@
   grid.done=()=>{clearTimeout(watchdog);clear();removeEventListener('resize',draw);grid.remove();};
   grid.finish=async()=>{
     report(1);
-    if(!reduced.matches)await new Promise(resolve=>setTimeout(resolve,Math.max(245,grid.revealUntil-performance.now())));
+    if(!reduced.matches)await new Promise(resolve=>setTimeout(resolve,Math.max(0,grid.revealUntil-performance.now())));
   };
   grid.fail=()=>{
     clearTimeout(watchdog);
     clear();removeEventListener('resize',draw);
     grid.removeAttribute('role');
     const controls=document.createElement('div');controls.id='load-error';
-    const retry=document.createElement('button');retry.type='button';retry.textContent=english()?'Retry':'Повторить';retry.onclick=()=>location.reload();
-    const read=document.createElement('button');read.type='button';read.textContent=english()?'Text version':'Текстовая версия';read.onclick=()=>document.querySelector('.skip-link')?.click();
+    const retry=document.createElement('button');retry.type='button';retry.textContent=local('Повторить','Retry','Reintentar','重试');retry.onclick=()=>location.reload();
+    const read=document.createElement('button');read.type='button';read.textContent=local('Текстовая версия','Text version','Versión de texto','文字版');read.onclick=()=>document.querySelector('.skip-link')?.click();
     controls.append(retry,read);grid.replaceChildren(controls);
   };
   watchdog=setTimeout(()=>grid.fail(),45000);

@@ -1,10 +1,9 @@
-import {copy} from './copy.js?v=product-5';
+import {copy,bindWords} from './copy.js?v=product-20';
 import {createScore} from './audio.js?v=product-14';
 
 const $=s=>document.querySelector(s),root=$('#experience'),html=document.documentElement;
 const media=matchMedia('(prefers-reduced-motion: reduce)');
-const languageQuery=new URLSearchParams(location.search).get('lang');
-let lang=languageQuery==='ru'?'ru':languageQuery==='en'||html.lang==='en'?'en':'ru';
+let lang=html.lang;
 let hooks={},lastState,reading=false,paused=false,reduce=false,savedScroll=0,lastAnnouncement='';
 let t=copy[lang];
 const panel=$('#settings-panel'),toggle=$('#settings-toggle');
@@ -12,9 +11,10 @@ const icons={accessibility:'<circle cx="12" cy="12" r="10" fill="currentColor"/>
 for(const [id,key] of [['accessibility','accessibility'],['music','music'],['hand-camera','hand']])
   $('#'+id+' i').innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${icons[key]}</svg>`;
 function text(element,value){
+  if(lang==='ru'&&element.id==='memory-credit')value=bindWords(value);
   if(element.textContent===value)return;
   element.textContent=value;
-  if(value&&!element.hidden&&element.closest('#editorial')&&element.id!=='scene-heading')enter(element);
+  if(element.id!=='box-title'&&value&&!element.hidden&&element.closest('#editorial')&&element.id!=='scene-heading')enter(element);
 }
 function enter(element,delay=0){
   if(ui.reduced||paused)return;
@@ -39,19 +39,19 @@ toggle.addEventListener('click',()=>menu(panel.hidden));
 document.addEventListener('pointerdown',e=>{if(!$('#settings').contains(e.target))menu(false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){menu(false);toggle.focus();}});
 
-const score=createScore($('#music'),(enabled,error)=>{if(error)ui.announce(lang==='ru'?'Не удалось включить музыку. Попробуйте ещё раз.':'Music could not start. Please try again.');});
+const score=createScore($('#music'),(enabled,error)=>{if(error)ui.announce(t.musicError);});
 function setReading(value){
   if(reading===value)return;
   reading=value;menu(false);
   if(value){
-    savedScroll=scrollY;
+    savedScroll=$('#story-scroll')?.scrollTop??scrollY;
     hooks.pause?.(true);
     document.dispatchEvent(new Event('redbox:stop-camera'));
     html.classList.add('a11y-mode');root.inert=true;root.hidden=true;
     $('#read-story').hidden=false;window.scrollTo(0,0);$('#read-story').focus();
   }else{
     $('#read-story').hidden=true;root.hidden=false;root.inert=false;
-    html.classList.remove('a11y-mode');window.scrollTo(0,savedScroll);
+    html.classList.remove('a11y-mode');($('#story-scroll')??window).scrollTo(0,savedScroll);
     toggle.focus();hooks.invalidate?.();
   }
 }
@@ -76,35 +76,38 @@ function translate(){
   for(const name of ['description','og:description','twitter:description'])$(`meta[${name.startsWith('og:')?'property':'name'}="${name}"]`)?.setAttribute('content',t.description);
   for(const name of ['og:title','twitter:title'])$(`meta[${name.startsWith('og:')?'property':'name'}="${name}"]`)?.setAttribute('content',t.title);
   $('meta[property="og:site_name"]').content=t.title;
-  $('meta[property="og:locale"]').content=lang==='ru'?'ru_RU':'en_US';
-  $('link[rel="canonical"]').href=`https://killedbycss.github.io/redbox/${lang==='en'?'en/':''}`;
+  $('meta[property="og:locale"]').content=t.locale;
+  $('link[rel="canonical"]').href=`https://killedbycss.github.io/redbox/${lang==='en'?'en/':lang==='ru'?'':'?lang='+lang}`;
   $('meta[property="og:url"]').content=$('link[rel="canonical"]').href;
-  $('meta[property="og:image:alt"]').content=lang==='ru'?'Парящая фигура с красной коробкой на голове раскинула руки на красном фоне.':'A floating figure wearing a red box on its head, arms outstretched against a red background.';
-  root.setAttribute('aria-label',lang==='ru'?'Красная коробка — интерактивная история':'Red Box — interactive story');
+  $('meta[property="og:image:alt"]').content=t.alt;
+  root.setAttribute('aria-label',t.story);
   text($('#brand'),t.brand);
   text($('#box-title'),t.brand.toUpperCase());
   $('meta[name="twitter:image:alt"]').content=$('meta[property="og:image:alt"]').content;
-  text($('#box-ending'),lang==='ru'?'Прожить это снова':'Live it again');
+  text($('#box-ending'),t.replay);
   const [author,curator]=$('#credits').children;
-  text(author.firstElementChild,lang==='ru'?'Сделано в 2026 году':'Made in 2026');
-  text(author.lastElementChild,lang==='ru'?'Тарасом Балабаевым':'By Taras Balabaev');
-  text(curator.firstElementChild,lang==='ru'?'Под кураторством':'Curated by');
-  text(curator.lastElementChild,lang==='ru'?'Олега Пащенко':'Oleg Pashchenko');
-  text($('#visitor-name-label span'),lang==='ru'?'Ваше имя':'Your name');$('#visitor-name').placeholder=lang==='ru'?'Впишите имя':'Enter your name';$('#visitor-name-label').dataset.prompt=$('#visitor-name').placeholder;
-  text($('#facet-caption'),lang==='ru'?'Вот что об устройстве говорят те,\nкому оно досталось':'Here is what the people who received it have to say');
+  text(author.firstElementChild,t.made);
+  text(author.lastElementChild,t.author);
+  text(curator.firstElementChild,t.curated);
+  text(curator.lastElementChild,t.curator);
+  text($('#visitor-name-label span'),t.name);$('#visitor-name').placeholder=t.prompt;$('#visitor-name-label').dataset.prompt=$('#visitor-name').placeholder;
+  text($('#facet-caption'),t.caption);
   text($('#order'),t.order);text($('#learn'),t.learn);
   text($('#hero-copy .hero-title-row>span:first-child'),t.headline[0]);text($('#hero-copy h1>span:last-child'),t.headline[1]);text($('#tagline'),t.tagline);
   for(const [id,key] of [['accessibility','access'],['music','music'],['hand-camera','gestures']])text($('#'+id+' span'),t[key]);
-  text($('#language span'),lang==='ru'?'Язык':'Language');
-  text($('#autoplay span'),lang==='ru'?'Автовоспроизведение':'Autoplay');
-  $('#language i').textContent=lang==='ru'?'EN':'RU';$('#language').title=t.language;
+  for(const picker of [$('#language'),$('#read-language')]){
+    picker.value=lang;
+    picker.setAttribute('aria-label',t.language);
+  }
+  $('#replay').setAttribute('aria-label',t.replayAnimation);
+  $('#read-nav').setAttribute('aria-label',t.route);
+  text($('#autoplay span'),t.autoplay);
   $('#settings').setAttribute('aria-label',t.menu);toggle.setAttribute('aria-label',panel.hidden?t.menu:t.close);
-  $('#route-nav').setAttribute('aria-label',lang==='ru'?'Маршрут истории':'Story route');
+  $('#route-nav').setAttribute('aria-label',t.route);
   [...$('#route-nav').children].forEach((button,i)=>button.setAttribute('aria-label',`${i+1}. ${t.routes[i]}`));
   $('#story-back').setAttribute('aria-label',t.back);$('#story-next').setAttribute('aria-label',t.next);
-  text($('.skip-link'),lang==='ru'?'Перейти к текстовой версии':'Skip to the text version');
+  text($('.skip-link'),t.skip);
   text($('#read-title'),t.readTitle);text($('#read-intro'),t.readIntro);text($('#exit-accessibility'),t.readBack);
-  text($('#read-language'),lang==='ru'?'English':'Русский');$('#read-language').lang=lang==='ru'?'en':'ru';
   text($('#reduce-motion+span'),t.reduce);text($('#high-contrast+span'),t.contrast);
   text($('#quote-disclaimer'),t.quoteLabel);text($('#read-keyboard'),t.keyboard);
   const chapters=$('#read-chapters'),nav=$('#read-nav');chapters.replaceChildren();nav.replaceChildren();
@@ -138,8 +141,8 @@ function fitName(){
   root.style.setProperty('--name-fit',Math.min(14,150/length)+'vw');
 }
 visitor.addEventListener('input',()=>{originalName=undefined;fitName();});
-function language(){
-  lang=lang==='ru'?'en':'ru';
+function language(event){
+  lang=event.target.value;
   if(lang==='en'){
     originalName=visitor.value;
     visitor.value=romanize(originalName);
@@ -149,7 +152,7 @@ function language(){
   history.replaceState(null,'',url);translate();
   document.dispatchEvent(new Event('redbox:language'));
 }
-$('#language').onclick=$('#read-language').onclick=language;
+$('#language').onchange=$('#read-language').onchange=language;
 const worlds=$('#worlds'),features=$('#features'),limits=$('#limits-copy');
 const shortcuts=$('#shortcuts');
 
@@ -166,7 +169,7 @@ for(const id of ['hand-camera','accessibility','music','autoplay']){
     caption.textContent=label;
     button.setAttribute('aria-label',label);
     button.title=source.title||label;
-    if(id==='autoplay')icon.textContent=source.querySelector('i').textContent;
+
   };
   new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed','title'],childList:true,subtree:true});
   sync();shortcuts.append(button);
@@ -174,10 +177,9 @@ for(const id of ['hand-camera','accessibility','music','autoplay']){
 let typing;
 let lastKey='',lastRoute=-1;
 function buildEditorial(){
-  const en=lang==='en';
   lastKey='';lastRoute=-1;
-  $('#hero-description').textContent=en?'This device is meant for you. Your own creative space where you can make anything.':'Устройство предназначается\nименно вам. Ваш уголок\nдля творчества, в котором\nможно создавать что угодно';
-  worlds.replaceChildren();worlds.setAttribute('aria-label',en?'Worlds':'Миры');
+  $('#hero-description').textContent=t.hero;
+  worlds.replaceChildren();worlds.setAttribute('aria-label',t.worlds);
   for(const [i,value] of t.memory.entries()){
     const button=document.createElement('button');
     button.type='button';button.className='display-type';button.textContent=value;
@@ -194,7 +196,7 @@ function buildEditorial(){
     const row=document.createElement('div'),name=document.createElement('p'),desc=document.createElement('p');
     name.textContent=label;
     if(i===1){
-      const cut=t.features[i].indexOf(en?'An indicator':'однако');
+      const cut=t.features[i].indexOf(t.warning);
       const accent=document.createElement('span');accent.textContent=t.features[i].slice(cut);
       desc.append(t.features[i].slice(0,cut),accent);
     }else desc.textContent=t.features[i];
@@ -208,7 +210,7 @@ function buildEditorial(){
     section.append(h,row);limits.append(section);
   }
   const note=document.createElement('p');
-  note.textContent=en?'Think of the instructions to bring them up at any time':'Инструкцию всегда, можно вызвать, лишь подумав о ней';
+  note.textContent=t.instructions;
   limits.append(note);
 }
 const routeButtons=[...$('#route-nav').children];
@@ -217,7 +219,7 @@ function render(s){
   lastState=s;
   score.speakers(s.name==='seated'?s.seconds:0);
   if(s.loading){root.dataset.loading='true';lastKey='';return;}
-  const en=lang==='en',sec=s.seconds,p=s.progress;
+  const sec=s.seconds,p=s.progress;
   const route=s.position<5300?0:s.position<12600?1:2;
   const fraction=(s.position-starts[route])/((starts[route+1]??s.total)-starts[route]);
   const active=routeButtons[route];
@@ -243,33 +245,33 @@ function render(s){
     if(p<.32)layout='hero';
     else if(p>.34){
       layout='facets';
-      heading=en?'Why did this device\ncome to me?':'Почему это устройство\nпопало ко мне?';
-      description=en?'Everyone is selected individually. Personal invitations go only to iconic figures of their time.':'Все люди отбираются индивидуально, приглашения высылаются персонально только для культовых людей своего времени';
+      heading=t.why;
+      description=t.selection;
     }
   }else if(s.name==='orbit'||(s.name==='finale'&&p<=.005)){
     layout='quote';
     const index=s.name==='finale'?7:Math.round(p*7);
-    if(index===7)quote=en?'now it is your turn':'теперь ваше время';
+    if(index===7)quote=t.turn;
     else [speaker,quote]=t.quotes[index];
   }else if(s.name==='finale'){
     if(p>=.47)theme='dark';
     if(p>=.60){
       layout='black';
-      description=en?'The Box automatically secured itself on your head without any discomfort':'Вы надели коробку на голову\nи она автоматически зафиксировалась\nНикаких дискомфортных ощущений';
+      description=t.secured;
     }
   }else if(s.mode==='seated'){
     theme=s.route>=.50?'light':'dark';
     if(s.name==='seated'){
       if(sec<8){
         if(sec>2.85){
-          layout='room';heading=en?'Your space\nfor creative solitude':'Ваше пространство\nдля творческого уединения';
-          description=en?'Your first visit begins in a living room. Next time, you can choose your own environment.':'При первом запуске вас встречает гостиная,\nно далее вы вольны настраивать своё окружение';
+          layout='room';heading=t.room;
+          description=t.welcome;
         }
       }else if(sec<19.4){layout='feature';feature=Math.floor((sec-8)/4);}
       else if(sec<26.5){layout='clap';description=t.clap;}
       else if(sec<51.5){
         layout='memory';world=Math.min(2,Math.floor((sec-26.5)/8));
-        if(!world)heading=en?'Create worlds\nyou could only\ndream of':'Создавайте миры,\nо которых могли только\nмечтать';
+        if(!world)heading=t.dream;
       }else if(sec<57.55){
         layout='limits';description=t.limitsIntro;group=sec<54.6?'technical':'use';
       }else if(sec>=59.24)layout='screen';
@@ -277,17 +279,17 @@ function render(s){
       layout='end';
     }else if(s.name==='delivery'){
       layout='delivery';
-      if(p>=.255&&p<.56)quote=en?'For millennia I have searched for geniuses to make the world better. At the end of your life, a conversation with me and the mystery of all that exists':'Я уже на протяжении тысячелетий\nищу гениев, чтобы делать мир лучше\nВ конце вашей жизни — диалог со мной\nи тайна всего сущего';
+      if(p>=.255&&p<.56)quote=t.speech;
       else if(p>=.64&&p<.96){
-        heading=en?'Just reach\nyour hands forward':'Лишь протяните\nруки вперёд';
-        description=en?'And do not worry\nIt is reversible)':'Не волнуйтесь\nЭто обратимое решение)';
+        heading=t.reach;
+        description=t.worry;
       }
     }else if(s.name==='white-walk'){
       layout=p<.52?'white':'profile';
-      description=p<.52?(en?'The device came to you because you are unusual and need a wider view':'Устройство досталось вам, потому что вы необычный человек и вам не хватает собственного кругозора'):(en?'This device is an invitation to play. A true genius never rests on their achievements':'Это устройство — приглашение в игру, потому что настоящий гений никогда не остановится на достигнутом');
+      description=p<.52?t.unusual:t.invitation;
     }else if(s.route<.1)layout='screen';
   }
-  if(layout==='screen')heading=en?'What comes\nnext?':'Что будет\nдальше?';
+  if(layout==='screen')heading=t.nextQuestion;
   const showFood=feature===1&&sec>=13.3;
   const showCredits=layout==='end'||(s.name==='delivery'&&p>=.985);
   const caption=layout==='facets'&&p>=.83;
@@ -316,7 +318,6 @@ function render(s){
   show($('#visitor-name-label'),inputVisible);
   clearInterval(typing);
   if(inputVisible){
-    requestAnimationFrame(()=>{if(!$('#visitor-name-label').hidden&&panel.hidden&&!reading&&!$('#visitor-name').matches(':focus'))$('#visitor-name').focus({preventScroll:true});});
     const prompt=$('#visitor-name').placeholder,caret=$('.name-caret');
     let n=ui.reduced?prompt.length:0;
     caret.textContent=prompt.slice(0,n);
@@ -354,7 +355,7 @@ function render(s){
   if(world!==0)worlds.classList.remove('expanded');
   root.dataset.world=world;
   for(const [i,button] of [...worlds.children].entries())button.setAttribute('aria-current',i===world?'true':'false');
-  const credit=world<0?'':(en?'A world by\n':(world===2?'Такой мир создавала\n':'Такой мир создавал\n'))+(en?['Stanley Kubrick','Hayao Miyazaki','J. K. Rowling']:['Стэнли Кубрик','Хаяо Миядзаки','Джоан Роулинг'])[world];
+  const credit=world<0?'':(lang!=='ru'?t.worldBy??'A world by\n':(world===2?'Такой мир создавала\n':'Такой мир создавал\n'))+(lang!=='ru'?['Stanley Kubrick','Hayao Miyazaki','J. K. Rowling']:['Стэнли Кубрик','Хаяо Миядзаки','Джоан Роулинг'])[world];
   show($('#memory-credit'),!!credit);text($('#memory-credit'),credit);
   show(limits,layout==='limits');
   html.style.colorScheme=theme;
@@ -373,12 +374,12 @@ export const ui={
     setReading(true);
     const p=document.createElement('p');
     p.id='scene-error';p.role='status';
-    p.textContent=lang==='ru'?'3D-сцена недоступна. Вся история доступна в текстовом виде.':'The 3D scene is unavailable. The complete story is available as text.';
+    p.textContent=t.failure;
     $('#read-story').prepend(p);
     // A lost context also invalidates the cached render targets. Rebuild
     // everything on retry without interrupting the reader or looping.
     const retry=$('#exit-accessibility');
-    retry.textContent=lang==='ru'?'Повторить':'Retry';
+    retry.textContent=t.retry;
     retry.onclick=()=>location.reload();
   },
 };

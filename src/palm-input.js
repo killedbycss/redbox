@@ -7,9 +7,16 @@ function describe(points,aspect){
   const span=Math.max(.032,distance(p[5],p[17]),distance(p[0],p[9])*.8);
   const mean=indices=>indices.reduce((v,i)=>({x:v.x+p[i].x/indices.length,y:v.y+p[i].y/indices.length}),{x:0,y:0});
   const center=mean([0,5,9,13,17]);
-  const extended=[8,12,16,20].filter(i=>distance(p[0],p[i])>distance(p[0],p[i-2])+span*.16).length;
+  // A tilted finger can be straight even when its projected reach is short.
+  const extended=[8,12,16,20].filter(i=>{
+    const reach=distance(p[0],p[i])-distance(p[0],p[i-2]);
+    const path=distance(p[i-3],p[i-2])+distance(p[i-2],p[i]);
+    return reach>span*.16 || (reach>span*.06 && path>span*.42 &&
+      distance(p[i-3],p[i])>.91*path);
+  }).length;
   const curled=[8,12,16,20].filter(i=>distance(p[0],p[i])<distance(p[0],p[i-2])+span*.035).length;
-  return {...center,span,open:extended>=3,fist:curled>=3&&extended===0,
+  const upright=mean([8,12,16,20]).y<center.y-span*.45;
+  return {...center,span,upright,open:extended>=3,fist:curled>=3&&extended===0,
     contact:distance(p[4],p[12])/span,fold:distance(p[12],p[0])/span};
 }
 
@@ -25,7 +32,8 @@ export function palmInput(){
       .map(p=>describe(p,aspect)).sort((a,b)=>a.x-b.x);
     const [a,b]=hands;
     if(!a){
-      spread=grip=undefined;
+      if(spread&&now-spread.seen>155)spread=undefined;
+      grip=undefined;
       if(wide){
         wide.occludedAt=undefined;
         if(now-wide.closing<220)wide.lost=now;
@@ -41,8 +49,18 @@ export function palmInput(){
     }
     if((stage==='unfold'||stage==='screen-spread')&&b){
       const gap=b.x-a.x;
-      if(!spread||now-spread.time>850||gap<spread.gap)spread={time:now,gap,a,b};
-      if(now-spread.time>=55&&gap-spread.gap>.13*aspect&&spread.a.x-a.x>.04*aspect&&b.x-spread.b.x>.04*aspect)return fire('spread');
+      // Palms facing each other project as narrow silhouettes.
+      const size=(a.span+b.span)/2;
+      if(spread&&(now-spread.seen>180||now-spread.time>950))spread=undefined;
+      const together=a.upright&&b.upright&&!a.fist&&!b.fist&&
+        gap<.30*aspect&&Math.abs(a.y-b.y)<Math.max(.09,size*1.25);
+      if(together&&(!spread||gap<=spread.gap))spread={time:now,gap,a,b,seen:now};
+      if(!spread)return;
+      spread.seen=now;
+      const travel=clamp(size,.085*aspect,.125*aspect);
+      if(now-spread.time>=55&&gap-spread.gap>travel&&
+        spread.a.x-a.x>travel*.22&&b.x-spread.b.x>travel*.22&&
+        Math.abs(a.y-b.y)<Math.max(.16,size*1.6))return fire('spread');
       return;
     }
     if(stage==='clap'){
@@ -59,13 +77,13 @@ export function palmInput(){
             return fire('clap',950);
           wide.occludedAt=undefined;
         }
-        if(gap>Math.max(.215,1.48*width)&&(!wide||gap>wide.gap*.94)){
+        if(gap>Math.max(.175,1.35*width)&&(!wide||gap>wide.gap*.94)){
           wide={time:now,gap,a,b,center,height};
-        }else if(wide&&gap<wide.gap*.81&&Math.abs(a.y-b.y)<Math.max(.16,width*1.3)
-          &&a.x-wide.a.x>.012&&wide.b.x-b.x>.012){
+        }else if(wide&&gap<wide.gap*.79&&Math.abs(a.y-b.y)<Math.max(.16,width*1.3)
+          &&a.x-wide.a.x>.006&&wide.b.x-b.x>.006&&Math.abs(center-wide.center)<wide.gap*.22){
           wide.closing=now;
           wide.minimum=Math.min(wide.minimum??Infinity,gap);
-          if(gap<clamp(1.8*width,.205,.34)&&now-wide.time>=32)return fire('clap',900);
+          if(gap<clamp(1.9*width,.175,.34)&&now-wide.time>=32)return fire('clap',900);
         }
         return;
       }
@@ -88,14 +106,18 @@ export function palmInput(){
 
 // A closed hand brakes immediately. Only an uninterrupted hold reverses.
 export function palmDrive(){
-  let pose=0,since=0,last=-Infinity;
+  let pose=0,since=0,last=-Infinity,lastOpen=-Infinity;
   return (landmarks,now,aspect=4/3)=>{
     const hands=landmarks.filter(p=>p?.length===21&&p.every(v=>Number.isFinite(v?.x)&&Number.isFinite(v.y)))
       .map(p=>describe(p,aspect));
     const next=hands.length&&hands.every(h=>h.fist)?-1:
       hands.length&&hands.every(h=>h.open)?1:0;
+    if(next===1)lastOpen=now;
+    // Bridge one ambiguous sample, but stop on a fist or lost tracking.
+    if(!next&&pose===1&&hands.length===1&&!hands[0].fist&&now>=lastOpen&&now-lastOpen<115)
+      return lastOpen-since>=95?1:0;
     if(next!==pose||now-last>300||now<last)since=now;
     last=now;pose=next;
-    return now-since>=140?pose:0;
+    return now-since>=(pose>0?95:140)?pose:0;
   };
 }

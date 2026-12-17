@@ -28,12 +28,14 @@ export function createMemoryWorlds(){
   const sets=[];
   let portrait,gpu,lastFrame,lastTick,eager=false;
   const idle=globalThis.requestIdleCallback?.bind(globalThis)??(fn=>setTimeout(fn,100));
+  // Yield between geometry, texture uploads and the first draw.
+  const backgroundSlot=()=>new Promise(resolve=>idle(()=>resolve(),{timeout:180}));
   function warm(index,vertical){
     idle(()=>{
-      if(portrait!==vertical)return;
+      if(eager||portrait!==vertical)return;
       const world=sets[index]??=createMemoryWorld(index,vertical);
       if(gpu)idle(()=>{
-        if(sets[index]!==world)return;
+        if(eager||sets[index]!==world)return;
         // Upload the repeated structure and prime shader variants away from the cut.
         world.prepare(gpu);
         // Start compilation without polling materials that a resize can dispose.
@@ -107,6 +109,7 @@ export function createMemoryWorlds(){
     async preload(renderer,aspect,onProgress){
       eager=true;gpu=renderer;layout(aspect);deskReady();stationReady();
       for(let index=0;index<3;index++){
+        await backgroundSlot();
         const world=sets[index]??=createMemoryWorld(index,portrait);
         world.fit(aspect,0,true);
         // All texture requests have now been issued; wait for decode before upload.
@@ -115,6 +118,8 @@ export function createMemoryWorlds(){
           if(performance.now()-started>120000)throw new Error('Memory textures did not load');
           await new Promise(resolve=>setTimeout(resolve,35));
         }
+        await backgroundSlot();
+        if(world!==sets[index]){index--;continue;}
         world.prepare(renderer);
         // Allocate the actual framebuffers and issue all draws, but shade
         // only a tile while this world is off screen.

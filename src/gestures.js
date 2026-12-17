@@ -143,22 +143,36 @@ export function createGestures(figure) {
   const shoulders=['L','R'].map(side=>bones.get('upperarm01'+side).node.getWorldPosition(vector()));
   const chest=shoulders[0].clone().lerp(shoulders[1],.5).add(vector(0,-.72,.9));
   for(const [side,sign] of [['L',1],['R',-1]]){
-    reach(bones,side,chest.clone().add(vector(sign*.44,sign*.018,.24)),vector(sign*.38,-1,.1),vector(sign*.25,.67,.68),vector(-sign*.45,.1,.88),1,.12);
+    reach(bones,side,chest.clone().add(vector(sign*.375,0,.32)),vector(sign*.62,-1,-.12),vector(-sign*.115,1,.08),vector(sign*.04,.06,-1),1,.018);
   }
   for(const track of tracks){track.gather=track.node.quaternion.clone();track.node.quaternion.copy(track.opening);}
   // A control pose keeps both elbows below the wrists while the palms
   // turn out. Spherical Bézier interpolation avoids a hitch at mid-reach.
   for(const [side,sign] of [['L',1],['R',-1]]){
-    reach(bones,side,chest.clone().add(vector(sign*1.58,.32,.56)),
-      vector(sign*.5,-1,-.25),vector(sign*.88,.12,.49),vector(-sign*.14,.9,.42),1,.07);
+    reach(bones,side,chest.clone().add(vector(sign*1.42,.09,.58)),
+      vector(sign*.5,-1,-.25),vector(sign*.44,.83,.32),vector(-sign*.63,.53,-.52),1,.035);
   }
   for(const track of tracks){
     track.arc=track.node.quaternion.clone();
     track.node.quaternion.copy(track.opening);
   }
+  const legs=[];
+  for(const side of ['L','R']){
+    const bent=side==='R';
+    for(const [name,angle] of [['upperleg01',bent?-.19:-.09],['lowerleg01',bent?.62:.29],['foot',bent?.49:.38]]){
+      const bone=bones.get(name+side);
+      if(!bone)continue;
+      const axis=vector(1,0,0).applyQuaternion(bone.world.clone().invert());
+      legs.push({bone,pose:bone.local.clone().multiply(rotation().setFromAxisAngle(axis,angle))});
+    }
+  }
+  function floatLegs(weight){
+    for(const {bone,pose} of legs)bone.node.quaternion.copy(bone.local).slerp(pose,weight);
+  }
   const blend=rotation();
   return {
     opening(amount){
+      floatLegs(1);
       for(const track of tracks){
         const lag=track.node.name.startsWith('finger')?.072:track.node.name.startsWith('wrist')?.044:0;
         const u=THREE.MathUtils.clamp((amount-lag)/(1-lag),0,1);
@@ -173,6 +187,7 @@ export function createGestures(figure) {
     },
     update(state) {
     const lower = smooth((state.unfolding-.08)/.77);
+    floatLegs(1-lower);
     const lift = smooth((state.finale-.03)/.31);
     const release = smooth((state.finale-.375)/.035);
     const settle = smooth((state.finale-.445)/.15);
