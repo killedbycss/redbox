@@ -1,6 +1,7 @@
+import {fruit} from './fruit.js?v=product-4';
 import * as T from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {mergeStatic} from './merge-static.js?v=product-3';
+import {mergeStatic} from './merge-static.js?v=product-4';
 
 // Map a patch of the supplied photograph to a surface in object space.
 function detail(geometry, project) {
@@ -118,26 +119,7 @@ export function createRoomProps({wood,grain,ash,details}){
     const path=new T.CatmullRomCurve3([[1.01,.04],[.95,.49],[1.08,1.55],[1,1.87]].map(([f,y])=>new T.Vector3(x*f,y,z*f)));
     mesh(new T.TubeGeometry(path,20,.067,10),walnut,table,0,0,0);
   }
-  // The reference is a single square mosaic of soft fruit confectionery.
-  // Instance the 25 pieces so its fine ridges cost one draw call.
-  const confection=new T.MeshStandardMaterial({color:0xffffff,roughness:.48,metalness:0});
-  confection.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 snackPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsnackPoint=position;');
-    shader.fragmentShader='varying vec3 snackPoint;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-      float ridges=sin(snackPoint.x*310.)*sin(snackPoint.z*290.);
-      float grains=fract(sin(dot(floor(snackPoint*450.),vec3(12.9898,78.233,37.719)))*43758.5453);
-      diffuseColor.rgb*=.94+.045*ridges+.075*grains;`);
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>','outgoingLight+=diffuseColor.rgb*.065;\n#include <opaque_fragment>');
-  };
-  const snack=new T.InstancedMesh(new RoundedBoxGeometry(.316,.27,.316,3,.019),confection,25);
-  const colours=[0xed863b,0xf5dfb1,0xd9475b,0xa54d88,0x9ebd3d,0xf3cb54];
-  const pattern=[0,1,2,3,0,2,0,4,1,5,0,3,1,5,2,0,1,4,1,0,2,4,1,0,2];
-  for(let row=0;row<5;row++)for(let column=0;column<5;column++){
-    const index=row*5+column;
-    snack.setMatrixAt(index,new T.Matrix4().makeTranslation((column-2)*.322,2.115,(row-2)*.322));
-    snack.setColorAt(index,new T.Color(colours[pattern[index]]));
-  }
-  snack.castShadow=snack.receiveShadow=true;table.add(snack);
+  table.add(fruit());
   function lip(x,y,r,t,m){
     mesh(new T.TorusGeometry(r,t,12,64),m,table,x,y,0).rotation.x=Math.PI/2;
   }

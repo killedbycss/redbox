@@ -25,15 +25,15 @@
   <meta name="twitter:description" content="Ваше карманное измерение для творчества внутри коробки.">
   <meta name="twitter:image" content="https://killedbycss.github.io/redbox/assets/social-preview.png">
   <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&amp;family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="./style.css?v=product-3">
+  <link rel="preload" href="./assets/Bebas%20Neue%20Cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css?v=product-4">
   <noscript><style>html[data-opening],html[data-opening] body{overflow:auto;background:white;color:#17120e}#experience,#pixel-wave,#read-story{display:none!important}#static-story{max-width:850px;margin:auto;padding:40px 24px;font:19px/1.6 Inter,Arial,sans-serif}#static-story a{color:#921b2b}.skip-link{display:none}</style></noscript>
 </head>
 <body>
   <a class="skip-link" href="#read-story">Перейти к текстовой версии</a>
-  <script src="./src/opening.js?v=product-3"></script>
+  <script src="./src/opening.js?v=product-4"></script>
   <main id="experience" aria-label="Красная коробка — интерактивная история" data-theme="light" data-layout="hero">
     <canvas id="scene" aria-hidden="true"></canvas>
     <header id="site-header">
@@ -41,15 +41,17 @@
       <button type="button" id="order" class="display-type red-button">Заказать</button>
     </header>
     <div id="editorial">
-      <div id="hero-copy"><h1 class="display-type"><span>Ваше новое</span><span>пространство для творчества</span></h1><p id="tagline" class="display-type">Карманное измерение<br>внутри коробки</p><button id="learn" type="button" class="display-type pill">Узнать больше</button></div>
+      <div id="hero-copy"><h1 class="display-type"><span>Ваше новое</span><span>пространство для творчества</span></h1><p id="tagline" class="display-type">Карманное измерение<br>внутри коробки</p><p id="hero-description"></p><button id="learn" type="button" class="display-type pill">Узнать больше</button></div>
       <div id="scene-copy"><h2 id="scene-heading" class="display-type"></h2><p id="scene-description"></p></div>
       <blockquote id="portrait-quote"><cite></cite><p></p><span aria-hidden="true">”</span></blockquote>
-      <div id="feature-copy"><p id="feature-label"></p><p id="feature-description"></p></div>
+      <div id="features"></div>
+      <nav id="worlds" hidden></nav>
       <p id="memory-credit"></p>
       <p id="facet-caption" hidden></p>
-      <p id="food-mark" hidden>ISOCUT ®</p>
+      <a id="food-mark" href="https://mreznikk.github.io/Landing-isocut/" target="_blank" rel="noopener noreferrer" hidden>ISOCUT ®</a>
       <label id="visitor-name-label" hidden><span class="sr-only">Ваше имя</span><input id="visitor-name" type="text" maxlength="48" autocomplete="given-name" placeholder="Впишите своё имя"></label>
       <div id="limits-copy"></div>
+      <div id="shortcuts"></div>
     </div>
     <nav id="route-nav" aria-label="Маршрут истории"></nav>
     <div id="story-controls"><button id="story-back" type="button" aria-label="Назад">←</button><button id="story-next" type="button" aria-label="Дальше">→</button></div>
@@ -79,7 +81,7 @@
     <p id="read-keyboard"></p>
   </section>
   <noscript><main id="static-story"><h1>Красная коробка</h1><p>Ваше карманное измерение для творчества внутри коробки.</p><h2>Грани воображения</h2><p>В художественном мире проекта герой раскрывает красную коробку и встречает семь собеседников за цветными гранями. Здесь можно создавать миры, экспериментировать со звуком и возвращаться к воспоминаниям.</p><h2>Внутри коробки</h2><p>Герой садится в кресло. Боковые грани открывают звук, задняя — запах, вкус и прикосновение, передняя — зрение и память. Воспоминания переносят его к бесконечности, за рабочий стол и на вокзал.</p><h2>Ваша коробка</h2><p>Герой проходит в белую комнату и принимает белую коробку. Когда он кладёт руки по её сторонам, коробка окрашивается красной пиксельной волной, поднимается на голову, а герой раскрывает руки.</p><p>Для интерактивной 3D-истории нужен JavaScript.</p><a href="./en/" lang="en">English version</a></main></noscript>
-  <script type="module" src="./src/interface.js?v=product-3"></script>
-  <script type="module" src="./src/scene.js?v=product-3"></script>
+  <script type="module" src="./src/interface.js?v=product-4"></script>
+  <script type="module" src="./src/scene.js?v=product-4" onerror="document.getElementById('pixel-wave')?.fail()"></script>
 </body>
 </html>

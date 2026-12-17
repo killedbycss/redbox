@@ -1,6 +1,6 @@
-import { createGallery } from './portrait-gallery.js?v=product-3';
+import { createGallery } from './portrait-gallery.js?v=product-4';
 import * as THREE from '../vendor/three.module.js';
-import { createAcrylic } from './materials.js?v=product-3';
+import { createAcrylic } from './materials.js?v=product-4';
 import { smooth } from './story.js?v=product-3';
 
 export function createFacets(center,width,height,acrylic,figureTexture,faceAngle,figureFrame=new THREE.Vector4(.5,.5,1,1)) {

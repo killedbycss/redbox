@@ -146,13 +146,34 @@ export function createGestures(figure) {
     reach(bones,side,chest.clone().add(vector(sign*.15,sign*.028,0)),vector(sign*.42,-1,.3),vector(0,.93,.35),vector(0,-.2,1),1,.018);
   }
   for(const track of tracks){track.gather=track.node.quaternion.clone();track.node.quaternion.copy(track.opening);}
+  // A control pose keeps both elbows below the wrists while the palms
+  // turn out. Spherical Bézier interpolation avoids a hitch at mid-reach.
+  for(const [side,sign] of [['L',1],['R',-1]]){
+    reach(bones,side,chest.clone().add(vector(sign*1.84,.41,.98)),
+      vector(sign*.5,-1,-.25),vector(sign*.84,.13,.56),vector(-sign*.21,.95,.24),1,.035);
+  }
+  for(const track of tracks){
+    track.arc=track.node.quaternion.clone();
+    track.node.quaternion.copy(track.opening);
+  }
+  const blend=rotation();
   return {
-    opening(amount){for(const track of tracks)track.node.quaternion.copy(track.gather).slerp(track.opening,smooth(amount));},
-    ascend(progress){for(const track of tracks)track.node.quaternion.slerp(track.gather,smooth(progress/.22)*(1-smooth((progress-.2)/.3))).slerp(track.opening,smooth((progress-.22)/.55));},
+    opening(amount){
+      for(const track of tracks){
+        const lag=track.node.name.startsWith('finger')?.072:track.node.name.startsWith('wrist')?.044:0;
+        const t=smooth((amount-lag)/(1-lag));
+        blend.copy(track.arc).slerp(track.opening,t);
+        track.node.quaternion.copy(track.gather).slerp(track.arc,t).slerp(blend,t);
+      }
+    },
+    ascend(progress){
+      const release=smooth((progress-.51)/.43);
+      for(const track of tracks)track.node.quaternion.slerp(track.opening,release);
+    },
     update(state) {
     const lower = smooth((state.unfolding-.08)/.77);
-    const lift = smooth((state.finale-.16)/.20);
-    const release = smooth((state.finale-.395)/.022);
+    const lift = smooth((state.finale-.11)/.23);
+    const release = smooth((state.finale-.375)/.035);
     const settle = smooth((state.finale-.66)/.29);
     for(const track of tracks) {
       track.node.quaternion.copy(track.opening).slerp(track.rest,lower)

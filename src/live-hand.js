@@ -9,20 +9,25 @@ export function liveHand(figure){
     elbow:figure.getObjectByName('lowerarm01'+side),
     wrist:figure.getObjectByName('wrist'+side),presence:0,y:0,x:0,seen:-Infinity
   }));
-  let single;
+  let single,previousTime;
   function sample(hands,now){
-    const points=hands.map(p=>({
+    const elapsed=Math.max(5,Math.min(96,now-(previousTime??now-50)));
+    previousTime=now;
+    const points=hands.filter(p=>p?.length===21&&[0,5,17].every(i=>Number.isFinite(p[i]?.x)&&Number.isFinite(p[i]?.y))).map(p=>({
       x:1-(p[5].x+p[17].x+p[0].x)/3,y:(p[5].y+p[17].y+p[0].y)/3
     })).sort((a,b)=>a.x-b.x);
     // A horizontal swipe often crosses centre. Keep the arm assignment
     // until tracking is lost instead of switching wrists halfway across.
     if(points.length===1){
-      if(single===undefined||now-arms[single].seen>360)single=Number(points[0].x>.5);
+      if(single===undefined||now-arms[single].seen>360){
+        const remembered=arms.map(arm=>now-arm.seen<260?Math.abs(arm.lastX-points[0].x):Infinity);
+        single=Math.min(...remembered)<.24?Number(remembered[1]<remembered[0]):Number(points[0].x>.5);
+      }
     }else if(points.length===2)single=undefined;
     let changed=false;
     for(const [i,arm] of arms.entries()){
       const p=points.length===1?(single===i?points[0]:null):points[i];
-      if(p)arm.seen=now;
+      if(p){arm.seen=now;arm.lastX=p.x;}
       else if(now-arm.seen<175)continue;
       const vertical=p ? .62+.41*clamp((.55-p.y)*2.6):0;
       const lateral=p?clamp((p.x-(i ? .72 : .28))*3.2):0;
@@ -30,7 +35,7 @@ export function liveHand(figure){
         const delta=target-arm[key];
         if(Math.abs(delta)<.024&&p)continue;
         if(!delta)continue;
-        arm[key]+=Math.abs(delta)<.024?delta:delta*(key==='presence' ? .32 : .41);
+        arm[key]+=Math.abs(delta)<.024?delta:delta*(1-Math.exp(-elapsed/(key==='presence'?150:105)));
         changed=true;
       }
     }
@@ -63,6 +68,6 @@ export function liveHand(figure){
       turn(wrist,across,y*.08*weight);
     }
   }
-  function reset(){single=undefined;for(const arm of arms){arm.x=arm.y=arm.presence=0;arm.seen=-Infinity;}}
+  function reset(){single=previousTime=undefined;for(const arm of arms){arm.x=arm.y=arm.presence=0;arm.seen=-Infinity;}}
   return {sample,apply,reset};
 }

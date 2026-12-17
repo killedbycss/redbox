@@ -1,6 +1,6 @@
 import {optics} from './memory-optics.js?v=product-3';
 import {paperDesk,deskReady} from './paper-desk.js?v=product-3';
-import {budget} from './quality.js?v=product-3';
+import {budget} from './quality.js?v=product-4';
 import {glassStation,stationReady} from './glass-station.js?v=product-3';
 import {foreground} from './memory-ground.js?v=product-3';
 import {lighting} from './memory-motion.js?v=product-3';
@@ -8,6 +8,12 @@ import * as T from '../vendor/three.module.js';
 import {model,atlas,projectionReady} from './memory-model.js?v=product-3';
 import {orbit} from './memory-orbit.js?v=product-3';
 
+
+export function requestMemoryTextures(){
+  atlas(0,false);
+  deskReady();
+  stationReady();
+}
 
 export function createMemoryWorld(index,portrait=false){
   if(index===1)return paperDesk();
@@ -48,7 +54,7 @@ export function createMemoryWorlds(){
     portrait=vertical;
     if(!eager)warm(0,vertical);
   }
-  const targets=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{samples:budget.samples,colorSpace:T.SRGBColorSpace}));
+  const targets=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{samples:budget.high?budget.samples:0,colorSpace:T.SRGBColorSpace}));
   const output=new T.WebGLRenderTarget(1,1,{depthBuffer:false,colorSpace:T.SRGBColorSpace});
   const composite=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const uniforms={rock:{value:null},clock:{value:0},world:{value:0},aspect:{value:1},previous:{value:targets[0].texture},current:{value:targets[1].texture},progress:{value:0},visibility:{value:0}};
@@ -99,7 +105,7 @@ export function createMemoryWorlds(){
 
   return {
     async preload(renderer,aspect,onProgress){
-      eager=true;gpu=renderer;layout(aspect);
+      eager=true;gpu=renderer;layout(aspect);deskReady();stationReady();
       for(let index=0;index<3;index++){
         const world=sets[index]??=createMemoryWorld(index,portrait);
         world.fit(aspect,0,true);
@@ -110,12 +116,17 @@ export function createMemoryWorlds(){
           await new Promise(resolve=>setTimeout(resolve,35));
         }
         world.prepare(renderer);
-        this.render(renderer,index,1,1,8*index+1);
+        // Allocate the actual framebuffers and issue all draws, but shade
+        // only a tile while the progress grid is covering the scene.
+        for(const target of [...targets,output])target.scissorTest=true;
+        this.render(renderer,index,index===0?1:.5,1,8*index+1);
+        for(const target of [...targets,output])target.scissorTest=false;
         onProgress?.((index+1)/3);
         await new Promise(resolve=>requestAnimationFrame(resolve));
       }
       lastFrame=undefined;
     },
+    get preparedBackground(){return output.texture;},
     prepare(aspect,renderer){gpu=renderer??gpu;stationReady();layout(aspect);},
     ready(index,aspect,progress){
       const active=index>0&&progress<1?[index-1,index]:[index];
@@ -124,15 +135,20 @@ export function createMemoryWorlds(){
     },
     render(renderer,index,progress,visibility,time){
       renderer.getDrawingBufferSize(size);
+      // The moving background has its own depth and colour attachments.
+      // Keep the seated figure and typography at the main view resolution.
+      if(!budget.high)size.multiplyScalar(Math.min(1,Math.sqrt((budget.low?380000:930000)/(size.x*size.y)))).floor();
 
       // Tracking the arms alone does not move the trains, desk or snow.
       const tick=index===2?Math.floor(Date.now()/1000):null;
       if(lastFrame===time&&lastTick===tick&&output.width===size.x&&output.height===size.y)return output.texture;
       lastFrame=time;lastTick=tick;
       output.setSize(size.x,size.y);
+      if(output.scissorTest)output.scissor.set(0,0,24,24);
       for(let i=0;i<2;i++){
         if(i===0&&progress===1)continue;
         targets[i].setSize(size.x,size.y);
+        if(targets[i].scissorTest)targets[i].scissor.set(0,0,24,24);
         const key=Math.max(0,index+i-1),world=sets[key]??=createMemoryWorld(key,portrait);
         world.prepare(renderer);
         world.fit(size.x/size.y,0,true);

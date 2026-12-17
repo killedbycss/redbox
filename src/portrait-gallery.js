@@ -2,7 +2,7 @@ import {registerPortrait} from './portrait-registration.js?v=product-3';
 import {finishPortrait} from './portrait-finish.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import {budget} from './quality.js?v=product-3';
+import {budget} from './quality.js?v=product-4';
 
 export const portraitSlots=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
 const span=2.2;
@@ -68,14 +68,19 @@ export function createGallery(ring,center,resolution,heading) {
   }
 
   let pending;
-  function preload(onReady) {
+  function preload(onProgress) {
     // Follow the orbit in viewing order. Limit concurrent decoding on integrated GPUs.
     const order=[1,0,7,6,5,4,3].map(slot=>lenses.find(l=>l.slot===slot)).filter(Boolean);
     return pending ??= (async()=>{
-      for(const lens of order){
-        await new Promise(resolve=>requestAnimationFrame(resolve));
-        await load(lens);
+      let cursor=0,done=0;
+      async function decode(){
+        while(cursor<order.length){
+          await load(order[cursor++]);
+          onProgress?.(++done/order.length);
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+        }
       }
+      await Promise.all(Array.from({length:budget.low?2:3},decode));
     })();
     async function load(lens){
       const url=new URL('../assets/gallery/'+lens.mesh.name+'.glb?v=11',import.meta.url);
@@ -90,9 +95,8 @@ export function createGallery(ring,center,resolution,heading) {
         model.visible=false;
         turntable.add(model);
         lens.model=model;
-        if(lens.mesh.visible)onReady?.();
       } catch(error) {
-        console.warn('Portrait unavailable',lens.mesh.name,error);
+        throw new Error('Portrait unavailable: '+lens.mesh.name,{cause:error});
       }
     }
   }
@@ -111,7 +115,11 @@ export function createGallery(ring,center,resolution,heading) {
     return left<.68 && right>-.68;
   }
 
+  // Panes outside the projected head can share their buffers with later
+  // portraits. A buffer is owned by exactly one visible pane during a draw.
+  const pool=[];
   function draw(renderer,view,origin) {
+    let used=0;
     // Crop in clip space, preserving perspective even when the centre is off-axis.
     point.copy(origin).applyMatrix4(view.matrixWorldInverse);
     const sceneCenterZ=point.z;
@@ -133,21 +141,20 @@ export function createGallery(ring,center,resolution,heading) {
       const {uniforms}=mesh.material;
       uniforms.hasPortrait.value=false;
       if(!mesh.visible || !model || !intersects(mesh,sceneCenterZ))continue;
-      if(!lens.target) {
-        lens.target=new T.WebGLRenderTarget(size,size,{samples:Math.min(budget.samples,renderer.capabilities.maxSamples)});
-        uniforms.portrait.value=lens.target.texture;
-        lens.view=new T.Matrix4();
-        lens.projection=new T.Matrix4();
-      }
+      const buffer=pool[used++]??= {
+        target:new T.WebGLRenderTarget(size,size,{samples:Math.min(budget.samples,renderer.capabilities.maxSamples)}),
+        view:new T.Matrix4(),projection:new T.Matrix4()
+      };
+      uniforms.portrait.value=buffer.target.texture;
       uniforms.hasPortrait.value=true;
       if(mesh.material.defines.BEARD)uniforms.beardDirection.value.set(Math.sin(facing),Math.cos(facing));
-      if(lens.angle===turntable.rotation.y && lens.view.equals(camera.matrixWorldInverse) && lens.projection.equals(camera.projectionMatrix)
-        && size===lens.target.width)continue;
-      lens.angle=turntable.rotation.y;
-      lens.view.copy(camera.matrixWorldInverse);
-      lens.projection.copy(camera.projectionMatrix);
-      lens.target.setSize(size,size);
-      renderer.setRenderTarget(lens.target);
+      if(buffer.owner===lens && buffer.angle===turntable.rotation.y && buffer.view.equals(camera.matrixWorldInverse) && buffer.projection.equals(camera.projectionMatrix)
+        && size===buffer.target.width)continue;
+      buffer.owner=lens;buffer.angle=turntable.rotation.y;
+      buffer.view.copy(camera.matrixWorldInverse);
+      buffer.projection.copy(camera.projectionMatrix);
+      buffer.target.setSize(size,size);
+      renderer.setRenderTarget(buffer.target);
       lens.rig.visible=model.visible=true;
       renderer.render(scene,camera);
       lens.rig.visible=model.visible=false;

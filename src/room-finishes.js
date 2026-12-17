@@ -1,5 +1,5 @@
 import * as T from '../vendor/three.module.js';
-import {budget} from './quality.js?v=product-3';
+import {budget} from './quality.js?v=product-4';
 
 export function roomTextures(){
   const loader=new T.TextureLoader(),tiles=[];

@@ -1,4 +1,4 @@
-import {copy} from './copy.js?v=product-3';
+import {copy} from './copy.js?v=product-4';
 import {createScore} from './audio.js?v=product-3';
 
 const $=s=>document.querySelector(s),root=$('#experience'),html=document.documentElement;
@@ -14,9 +14,18 @@ for(const [id,key] of [['accessibility','accessibility'],['music','music'],['han
 function text(element,value){
   if(element.textContent===value)return;
   element.textContent=value;
-  if(value&&!ui.reduced&&!element.hidden)element.animate([{opacity:0,transform:'translateY(14px)',filter:'blur(5px)'},{opacity:1,transform:'translateY(0)',filter:'blur(0)'}],{duration:650,easing:'cubic-bezier(.2,.7,.2,1)'});
+  if(value&&!element.hidden&&element.closest('#editorial')&&element.id!=='scene-heading')enter(element);
 }
-function show(element,value){element.hidden=!value;element.inert=!value;}
+function enter(element,delay=0){
+  if(ui.reduced||paused)return;
+  for(const effect of element.getAnimations())effect.cancel();
+  element.animate([{opacity:0,translate:'0 12px'},{opacity:1,translate:'0 0'}],
+    {duration:520,delay,fill:'backwards',easing:'cubic-bezier(.2,.75,.18,1)'});
+}
+function show(element,value){
+  if(element.hidden===!value)return;
+  element.hidden=!value;element.inert=!value;
+}
 function menu(open){
   panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
   toggle.setAttribute('aria-label',open?t.close:t.menu);
@@ -53,7 +62,7 @@ $('#pause-motion').onclick=()=>{
   text($('#pause-motion'),paused?t.resume:t.pause);hooks.pause?.(paused);
 };
 $('#brand').onclick=()=>hooks.select?.(1);
-$('#learn').onclick=()=>hooks.go?.(440,1100);
+$('#learn').onclick=()=>hooks.go?.(1330,1450);
 $('#order').onclick=()=>hooks.order?.();
 $('#story-back').onclick=()=>hooks.step?.(-1);
 $('#story-next').onclick=()=>hooks.step?.(1);
@@ -73,8 +82,8 @@ function translate(){
   $('meta[property="og:image:alt"]').content=lang==='ru'?'Ваше новое пространство для творчества. Герой с красной коробкой.':'Your new space for creativity. A character wearing a red box.';
   root.setAttribute('aria-label',lang==='ru'?'Красная коробка — интерактивная история':'Red Box — interactive story');
   text($('#brand'),t.brand);$('#brand').setAttribute('aria-label',t.brand+(lang==='ru'?' — в начало':' — back to start'));
-  text($('#visitor-name-label span'),lang==='ru'?'Ваше имя':'Your name');$('#visitor-name').placeholder=lang==='ru'?'Впишите своё имя':'Enter your name';
-  text($('#facet-caption'),lang==='ru'?'Вот что об устройстве говорят те, кому оно досталось':'Here is what the people who received it have to say');
+  text($('#visitor-name-label span'),lang==='ru'?'Ваше имя':'Your name');$('#visitor-name').placeholder=lang==='ru'?'Впишите имя':'Enter your name';
+  text($('#facet-caption'),lang==='ru'?'Вот что об устройстве говорят те,\nкому оно досталось':'Here is what the people who received it have to say');
   text($('#order'),t.order);text($('#learn'),t.learn);
   [...$('#hero-copy h1').children].forEach((span,i)=>text(span,t.headline[i]));text($('#tagline'),t.tagline);
   for(const [id,key] of [['accessibility','access'],['music','music'],['hand-camera','gestures']])text($('#'+id+' span'),t[key]);
@@ -105,89 +114,202 @@ function translate(){
   for(const [title,items] of t.limits){const h=document.createElement('h2'),list=document.createElement('ul');h.textContent=title;for(const value of items){const li=document.createElement('li');li.textContent=value;list.append(li);}chapters.append(h,list);}
   const quotes=$('#read-quotes');quotes.replaceChildren();
   for(const [name,body] of t.quotes){const quote=document.createElement('blockquote'),p=document.createElement('p'),cite=document.createElement('cite');p.textContent=body;cite.textContent=name;quote.append(p,cite);quotes.append(quote);}
+  buildEditorial();
   if(lastState)render(lastState);
 }
 function language(){lang=lang==='ru'?'en':'ru';const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);translate();document.dispatchEvent(new Event('redbox:language'));}
 $('#language').onclick=$('#read-language').onclick=language;
-const names=['aster','tsoi','kojima','pasternak','dostoevsky','musk','socrates'];
+const worlds=$('#worlds'),features=$('#features'),limits=$('#limits-copy');
+const shortcuts=$('#shortcuts');
+let collapse;
+function heroControls(intro){
+  clearTimeout(collapse);
+  show(shortcuts,intro);
+  root.classList.toggle('quick-actions',intro);
+  if(!intro)return;
+  // The compact hand replaces the three actions after the first invitation.
+  collapse=setTimeout(()=>{
+    if(shortcuts.matches(':hover,:focus-within'))return;
+    root.classList.remove('quick-actions');
+  },6500);
+}
+for(const id of ['hand-camera','accessibility','music']){
+  const source=$('#'+id),button=document.createElement('button');
+  button.type='button';button.dataset.action=id;
+  button.append(source.querySelector('i').cloneNode(true),document.createElement('span'));
+  button.onclick=()=>source.click();
+  if(source.hasAttribute('aria-pressed')){
+    const sync=()=>button.setAttribute('aria-pressed',source.getAttribute('aria-pressed'));
+    new MutationObserver(sync).observe(source,{attributes:true,attributeFilter:['aria-pressed']});sync();
+  }
+  shortcuts.append(button);
+}
+let lastKey='',lastRoute=-1;
+function buildEditorial(){
+  const en=lang==='en';
+  lastKey='';lastRoute=-1;
+  for(const button of shortcuts.children)button.lastChild.textContent=$('#'+button.dataset.action+' span').textContent;
+  $('#hero-description').textContent=en?'This device is meant for you. Your own creative space where you can make anything.':'Устройство предназначается\nименно вам. Ваш уголок\nдля творчества, в котором\nможно создавать что угодно';
+  worlds.replaceChildren();worlds.setAttribute('aria-label',en?'Worlds':'Миры');
+  for(const [i,value] of t.memory.entries()){
+    const button=document.createElement('button');
+    button.type='button';button.className='display-type';button.textContent=value;
+    button.onclick=()=>{
+      if(root.dataset.world==='0'&&matchMedia('(hover: none)').matches&&!worlds.classList.contains('expanded')){
+        worlds.classList.add('expanded');return;
+      }
+      hooks.memory?.(i);
+    };
+    worlds.append(button);
+  }
+  features.replaceChildren();
+  for(const [i,label] of t.labels.entries()){
+    const row=document.createElement('div'),name=document.createElement('p'),desc=document.createElement('p');
+    name.textContent=label;
+    if(i===1){
+      const cut=t.features[i].indexOf(en?'An indicator':'однако');
+      const accent=document.createElement('span');accent.textContent=t.features[i].slice(cut);
+      desc.append(t.features[i].slice(0,cut),accent);
+    }else desc.textContent=t.features[i];
+    row.append(name,desc);features.append(row);
+  }
+  limits.replaceChildren();
+  for(const [title,items] of t.limits){
+    const section=document.createElement('section'),h=document.createElement('h3'),row=document.createElement('div');
+    h.className='display-type';h.textContent=title;row.className='limit-row';
+    for(const value of items){const p=document.createElement('p');p.textContent=value;row.append(p);}
+    section.append(h,row);limits.append(section);
+  }
+  const note=document.createElement('p');
+  note.textContent=en?'Think of the instructions to bring them up at any time':'Инструкцию всегда, можно вызвать, лишь подумав о ней';
+  limits.append(note);
+}
+const routeButtons=[...$('#route-nav').children];
+const starts=[0,5300,12600];
 function render(s){
   lastState=s;
-  let layout='hero',heading='',description='',quote='',feature=-1,credit='',theme='light',limits=false;
-  const en=lang==='en';
-  if(s.loading){root.dataset.loading='true';return;}
-  delete root.dataset.loading;
-  if(s.name==='unfolding'&&s.progress>.55){layout='facets';heading=en?'A device\nfor the chosen few':'Это устройство\nтолько для избранных';description=en?'Every person is unique. Invitations are sent personally to remarkable people of their time.':'Все люди отбираются индивидуально, приглашения высылаются персонально только для культовых людей своего времени';}
-  if(s.name==='orbit'){
-    layout='quote';const index=Math.min(7,Math.round(s.progress*7));
-    if(index===7)quote=en?'Now it is your turn':'Теперь ваше время';
-    else{const ordered=['aster','tsoi','kojima','pasternak','dostoevsky','musk','socrates'];quote=t.quotes[names.indexOf(ordered[index])]?.[1]??'';}
-    if(index===0&&s.progress<.12)quote='';
+  if(s.loading){root.dataset.loading='true';lastKey='';return;}
+  const en=lang==='en',sec=s.seconds,p=s.progress;
+  const route=s.position<5300?0:s.position<12600?1:2;
+  const fraction=(s.position-starts[route])/((starts[route+1]??s.total)-starts[route]);
+  const active=routeButtons[route];
+  if(lastRoute!==route){
+    for(const [i,b] of routeButtons.entries()){
+      b.setAttribute('aria-current',i===route?'step':'false');
+      b.setAttribute('aria-label',`${i+1}. ${t.routes[i]}`);
+    }
+    lastRoute=route;
   }
-  if(s.name==='finale'){layout='black';theme=s.progress>.18?'dark':'light';if(s.progress>.18){heading=en?'You found the Box.\nAnd now you are here.':'Вы надели коробку\nи теперь вы здесь';description=en?'The Box is secured in place. A few atmospheric seconds to enter your dimension.':'Вы надели коробку на голову, и она автоматически зафиксировалась. Несколько атмосферных секунд.';}}
-  if(s.mode==='seated'){
-    theme=s.route>=.50?'light':'dark';layout='room';
+  const percent=Math.round(fraction*100);
+  if(active.dataset.percent!==String(percent)){
+    active.dataset.percent=percent;active.style.setProperty('--fraction',percent/100);
+    active.setAttribute('aria-label',`${route+1}. ${t.routes[route]}, ${percent}%`);
+  }
+  let layout='empty',heading='',description='',quote='',speaker='',feature=-1,world=-1,theme='light',group='';
+  if(s.name==='unfolding'){
+    if(p<.085)layout='hero';
+    else if(p>.57){
+      layout='facets';
+      heading=en?'Why did this device\ncome to me?':'Почему это устройство\nпопало ко мне?';
+      description=en?'Everyone is selected individually. Personal invitations go only to iconic figures of their time.':'Все люди отбираются индивидуально, приглашения высылаются персонально только для культовых людей своего времени';
+    }
+  }else if(s.name==='orbit'||(s.name==='finale'&&p<.05)){
+    layout='quote';
+    const index=s.name==='finale'?7:Math.round(p*7);
+    if(index===7)quote=en?'now it is your turn':'теперь ваше время';
+    else [speaker,quote]=t.quotes[index];
+  }else if(s.name==='finale'){
+    if(p>.29){
+      layout='black';theme='dark';
+      heading=en?'You put on the Box\nand now you are in\nyour own reality':'Вы надели коробку\nи теперь вы в собственной\nреальности';
+      description=en?'The Box automatically secured itself on your head without any discomfort':'Вы надели коробку на голову\nи она автоматически зафиксировалась\nНикаких дискомфортных ощущений';
+    }
+  }else if(s.mode==='seated'){
+    theme=s.route>=.50?'light':'dark';
     if(s.name==='seated'){
-      if(s.seconds<3){heading='';description='';}
-      else if(s.seconds<8){heading=en?'Your space\nfor creative solitude':'Ваше пространство\nдля творческого уединения';description=en?'Your first visit begins in a living room. Next time, you can choose your own environment.':'При первом запуске вас встречает гостиная, но далее вы вольны настраивать своё окружение';}
-      else if(s.seconds<19.4){layout='feature';feature=Math.min(2,Math.max(0,Math.floor((s.seconds-8)/4)));}
-      else if(s.seconds<25.8){layout='clap';description=t.clap;}
-      else if(s.seconds<51.5){layout='memory';heading=s.seconds<34.5?(en?'Create worlds\nyou could only\ndream of':'Создавайте миры,\nо которых могли только\nмечтать'):(en?'Ouroboros\nDesk\nHistory':'Уроборос\nСтол\nИстория');const i=Math.min(2,Math.floor((s.seconds-26.5)/8));credit=(en?'A world by\n':'Такой мир создавал\n')+['Стэнли Кубрик','Хаяо Миядзаки','Джоан Роулинг'].map((x,j)=>en?['Stanley Kubrick','Hayao Miyazaki','J. K. Rowling'][j]:x)[Math.max(0,i)];}
-      else if(s.seconds<58){layout='limits';limits=true;description=t.limitsIntro;root.dataset.limitGroup=s.seconds<55?'technical':'use';}
-      else{layout='screen';heading=en?'What comes\nnext?':'Что будет\nдальше?';}
+      if(sec<8){
+        if(sec>2.85){
+          layout='room';heading=en?'Your space\nfor creative solitude':'Ваше пространство\nдля творческого уединения';
+          description=en?'Your first visit begins in a living room. Next time, you can choose your own environment.':'При первом запуске вас встречает гостиная,\nно далее вы вольны настраивать своё окружение';
+        }
+      }else if(sec<19.4){layout='feature';feature=Math.floor((sec-8)/4);}
+      else if(sec<26.5){layout='clap';description=t.clap;}
+      else if(sec<51.5){
+        layout='memory';world=Math.min(2,Math.floor((sec-26.5)/8));
+        if(!world)heading=en?'Create worlds\nyou could only\ndream of':'Создавайте миры,\nо которых могли только\nмечтать';
+      }else if(sec<58){
+        layout='limits';description=t.limitsIntro;group=sec<54.6?'technical':'use';
+      }else if(sec>=59.24)layout='screen';
     }else if(s.name==='ascend'){
-      layout='hero';
+      if(p>.79)layout='hero';
     }else if(s.name==='delivery'){
       layout='delivery';
-      if(s.progress<.68)quote=en?'For millennia I have searched for geniuses to make the world better. At the end of your life — a conversation with me, and the mystery of all that exists.':'Я уже на протяжении тысячелетий ищу гениев, чтобы делать мир лучше. В конце вашей жизни — диалог со мной и тайна всего сущего';
-      else if(s.progress<.96){heading=en?'Just reach\nyour hands forward':'Лишь протяните\nруки вперёд';}
-      else heading=t.finish;
-    }else{layout='white';if(s.name==='white-walk'&&s.progress>.28)description=en?'The device chose you because you are an unusual person. You need a wider view.':'Устройство досталось вам, потому что вы необычный человек и вам не хватает собственного кругозора';else if(s.name==='approach'||s.name==='white-transition')description=en?'This device is an invitation to play. A worthy hero may receive it, but not everyone does.':'Это устройство — приглашение в игру, потому что настоящий герой никогда не остановится на достигнутом';}
+      if(p<.64)quote=en?'For millennia I have searched for geniuses to make the world better. At the end of your life, a conversation with me and the mystery of all that exists':'Я уже на протяжении тысячелетий\nищу гениев, чтобы делать мир лучше\nВ конце вашей жизни — диалог со мной\nи тайна всего сущего';
+      else if(p<.96){
+        heading=en?'Just reach\nyour hands forward':'Лишь протяните\nруки вперёд';
+        description=en?'And do not worry\nIt is reversible)':'Не волнуйтесь\nЭто обратимое решение)';
+      }
+    }else if(s.name==='white-walk'){
+      layout=p<.52?'white':'profile';
+      description=p<.52?(en?'The device came to you because you are unusual and need a wider view':'Устройство досталось вам, потому что вы необычный человек и вам не хватает собственного кругозора'):(en?'This device is an invitation to play. A true genius never rests on their achievements':'Это устройство — приглашение в игру, потому что настоящий гений никогда не остановится на достигнутом');
+    }else if(s.route<.1)layout='screen';
   }
-  const changed=root.dataset.layout!==layout;
-  root.dataset.layout=layout;root.dataset.theme=theme;
+  if(layout==='screen')heading=en?'What comes\nnext?':'Что будет\nдальше?';
+  const key=[layout,theme,heading,quote,feature,world,group].join('|');
+  if(key===lastKey)return;
+  lastKey=key;
+  delete root.dataset.loading;
+  root.dataset.layout=layout;root.dataset.theme=theme;root.dataset.limitGroup=group;
   const intro=layout==='hero';
   if(toggle.dataset.intro!==String(intro)){
     toggle.dataset.intro=String(intro);
     toggle.innerHTML=intro?`<svg class="intro-hand" viewBox="0 0 24 24" aria-hidden="true">${icons.hand}</svg>`:'<span aria-hidden="true">+</span>';
   }
-  show($('#hero-copy'),layout==='hero');show($('#scene-copy'),!!(heading||description));
+  show($('#hero-copy'),intro);heroControls(intro);
+  show($('#scene-copy'),!!(heading||description));
   show($('#facet-caption'),layout==='facets');
-  show($('#visitor-name-label'),s.name==='orbit'&&s.progress>.93);
+  show($('#visitor-name-label'),layout==='quote'&&!speaker);
   text($('#scene-heading'),heading);text($('#scene-description'),description);
   show($('#portrait-quote'),!!quote);text($('#portrait-quote p'),quote);
-  const speaker=$('#portrait-quote cite');
-  const orbitIndex=Math.min(6,Math.max(0,Math.round((s.progress||0)*7)));
-  const orbitNames=['Ари Астер','Виктор Цой','Хидео Кодзима','Борис Пастернак','Фёдор Достоевский','Илон Маск','Сократ'];
-  const englishNames=['Ari Aster','Viktor Tsoi','Hideo Kojima','Boris Pasternak','Fyodor Dostoevsky','Elon Musk','Socrates'];
-  speaker.textContent=s.name==='orbit'&&quote?(en?englishNames[orbitIndex]:orbitNames[orbitIndex])+':' : (s.name==='delivery'&&s.progress<.68?(en?'Founder of the Room:':'Основатель комнаты:'):'');
-  speaker.hidden=!speaker.textContent;
-  show($('#feature-copy'),feature>=0);
+  show($('#portrait-quote cite'),!!speaker);text($('#portrait-quote cite'),speaker);
+  for(const [i,row] of [...features.children].entries()){
+    const visible=i===feature||(feature===1&&i===0);
+    if(visible&&row.hidden){enter(row.firstChild);enter(row.lastChild,125);}
+    show(row,visible);
+  }
+  root.dataset.feature=feature;
   show($('#food-mark'),feature===1);
-  if(feature>=0){text($('#feature-label'),t.labels[feature]);text($('#feature-description'),t.features[feature]);}
+  show(worlds,world>=0);
+  if(world!==0)worlds.classList.remove('expanded');
+  root.dataset.world=world;
+  for(const [i,button] of [...worlds.children].entries())button.setAttribute('aria-current',i===world?'true':'false');
+  const credit=world<0?'':(en?'A world by\n':'Такой мир создавал\n')+(en?['Stanley Kubrick','Hayao Miyazaki','J. K. Rowling']:['Стэнли Кубрик','Хаяо Миядзаки','Джоан Роулинг'])[world];
   show($('#memory-credit'),!!credit);text($('#memory-credit'),credit);
-  show($('#limits-copy'),limits);
-  if(limits&&$('#limits-copy').dataset.lang!==lang){
-    $('#limits-copy').replaceChildren();for(const [a,items] of t.limits){const section=document.createElement('section'),h=document.createElement('h3'),row=document.createElement('div');h.className='display-type';h.textContent=a;row.className='limit-row';for(const value of items){const p=document.createElement('p');p.textContent=value;row.append(p);}section.append(h,row);$('#limits-copy').append(section);}$('#limits-copy').dataset.lang=lang;
-  }
-  if(limits){const elapsed=s.seconds<55?s.seconds-51.5:s.seconds-55;const section=$('#limits-copy section'+(s.seconds<55?':first-child':':nth-child(2)'));section?.querySelectorAll('.limit-row p').forEach((item,index)=>{item.style.opacity=elapsed>index*.7+.35?'1':'0';item.style.transform=elapsed>index*.7+.35?'translateY(0)':'translateY(18px)';});}
-  const route=s.position<5300?0:s.position<12600?1:2;
-  const starts=[0,5300,12600],ends=[5300,12600,s.total??17000];
-  for(const [i,button] of [...$('#route-nav').children].entries()){
-    const active=route===i;button.setAttribute('aria-current',active?'step':'false');
-    const fraction=Math.max(0,Math.min(1,(s.position-starts[i])/(ends[i]-starts[i])));
-    button.style.setProperty('--progress',`${fraction*100}%`);button.style.setProperty('--fraction',fraction);
-    const label=`${i+1}. ${t.routes[i]}${active?', '+Math.round(parseFloat(button.style.getPropertyValue('--progress')))+'%':''}`;
-    if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
-  }
-  $('#story-back').disabled=s.position<1;$('#story-next').disabled=s.position>=(s.total??17000);
+  show(limits,layout==='limits');
   html.style.colorScheme=theme;
-  if(changed)ui.announce(quote||heading||description||(feature>=0?t.labels[feature]:t.routes[route]));
+  ui.announce(quote||heading||description||(feature>=0?t.labels[feature]:world>=0?t.memory[world]:t.routes[route]));
 }
+
 export const ui={
   connect(value){hooks=value;},render,
   get reduced(){return reduce||media.matches||reading;},get paused(){return paused;},get reading(){return reading;},get lang(){return lang;},
   announce(value){if(value&&lastAnnouncement!==value){lastAnnouncement=value;$('#scene-status').textContent=value.replaceAll('\n',' ');}},
-  fail(error){console.error(error);$('#pixel-wave')?.done?.();html.removeAttribute('data-opening');setReading(true);const p=document.createElement('p');p.role='status';p.textContent=lang==='ru'?'3D-сцена недоступна. Вся история доступна в текстовом виде.':'The 3D scene is unavailable. The complete story is available as text.';$('#read-story').prepend(p);},
+  fail(error){
+    console.error(error);
+    if($('#scene-error'))return;
+    $('#pixel-wave')?.done?.();
+    html.removeAttribute('data-opening');
+    setReading(true);
+    const p=document.createElement('p');
+    p.id='scene-error';p.role='status';
+    p.textContent=lang==='ru'?'3D-сцена недоступна. Вся история доступна в текстовом виде.':'The 3D scene is unavailable. The complete story is available as text.';
+    $('#read-story').prepend(p);
+    // A lost context also invalidates the cached render targets. Rebuild
+    // everything on retry without interrupting the reader or looping.
+    const retry=$('#exit-accessibility');
+    retry.textContent=lang==='ru'?'Повторить':'Retry';
+    retry.onclick=()=>location.reload();
+  },
 };
 translate();media.addEventListener('change',()=>hooks.invalidate?.());
 window.addEventListener('error',event=>{if(/scene\.js/.test(event.filename)&&!lastState)ui.fail(event.error);});

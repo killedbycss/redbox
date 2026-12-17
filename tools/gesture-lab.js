@@ -1,6 +1,6 @@
 import {handCamera} from '../src/hand-camera.js';
 const $=s=>document.querySelector(s),english=new URLSearchParams(location.search).get('lang')==='en';
-const labels=english?{spread:'Spread',up:'Up',next:'Next',previous:'Previous',snap:'Snap',touch:'Touch',clap:'Clap'}:{spread:'Разведение рук',up:'Вверх',next:'Следующая грань',previous:'Предыдущая грань',snap:'Щелчок',touch:'Касание',clap:'Хлопок'};
+const labels=english?{spread:'Spread',up:'Up',down:'Down',next:'Next',previous:'Previous',snap:'Snap',touch:'Touch',clap:'Clap'}:{spread:'Разведение рук',up:'Вверх',down:'Вниз',next:'Следующая грань',previous:'Предыдущая грань',snap:'Щелчок',touch:'Касание',clap:'Хлопок'};
 if(english){document.querySelector('a').textContent='← Red Box';$('#log').setAttribute('aria-label','Recognised gestures');document.documentElement.lang='en';document.title='Red Box — gesture lab';$('#lab-title').textContent='Gesture lab';$('#privacy').textContent='Video stays in your browser. Nothing is recorded or sent. Keep your palms and wrists visible, with even lighting. Leaving this page stops the camera.';$('#scenario-label').textContent='Scenario';$('#hand-camera').textContent='Start camera';$('#clear').textContent='Clear log';[...$('#scenario').options].forEach((o,i)=>o.textContent=['Scroll','Unfold facets','Facets and snap','Clap','Memories','Touch the box'][i]);}
 const canvas=$('#landmarks'),ctx=canvas.getContext('2d');
 const edges=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];

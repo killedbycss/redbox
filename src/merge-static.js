@@ -18,9 +18,18 @@ export function mergeStatic(root){
   });
   for(const meshes of groups.values()){
     if(meshes.length<2)continue;
+    const indexed=meshes.some(mesh=>mesh.geometry.index);
     const geometries=meshes.map(mesh=>{
-      let geometry=mesh.geometry.clone();
-      if(geometry.index){const expanded=geometry.toNonIndexed();geometry.dispose();geometry=expanded;}
+      const geometry=mesh.geometry.clone();
+      // Keep shared vertices. Only a non-indexed member of a mixed batch
+      // needs an identity index to preserve the original triangle order.
+      if(indexed&&!geometry.index){
+        const count=geometry.attributes.position.count;
+        const Index=count>65534?Uint32Array:Uint16Array;
+        const indices=new Index(count);
+        for(let i=0;i<count;i++)indices[i]=i;
+        geometry.setIndex(new T.BufferAttribute(indices,1));
+      }
       geometry.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,mesh.matrixWorld));
       return geometry;
     });

@@ -1,7 +1,9 @@
 import {headCenter as cubeCenter,boxWidth,boxHeight} from './head-box.js?v=product-3';
 import {pullPanes} from './hand-poses.js?v=product-3';
 import {createBedrooms} from './bedrooms.js?v=product-3';
-import {createSeatedRoom} from './seated-room.js?v=product-3';
+import {roomTextures} from './room-finishes.js?v=product-4';
+import {requestMemoryTextures} from './memory-worlds.js?v=product-4';
+import {createSeatedRoom} from './seated-room.js?v=product-4';
 import * as THREE from '../vendor/three.module.js';
 import {smooth} from './story.js?v=product-3';
 
@@ -10,7 +12,9 @@ export function createRoomIntro(renderer,portraitLights,includeBedrooms=true) {
   // The archived bedroom sequence owns three large render targets and atlases.
   if(!includeBedrooms){
     let room,started=false;
-    const seated=()=>room??=createSeatedRoom(portraitLights);
+    const finishes=roomTextures();
+    requestMemoryTextures();
+    const seated=()=>room??=createSeatedRoom(portraitLights,finishes);
     return {
       preload:(_section,figure,camera,options)=>seated().preload(renderer,figure,camera,options),
       reset(figure){room?.reset(figure);started=false;},

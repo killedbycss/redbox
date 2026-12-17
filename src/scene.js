@@ -1,26 +1,26 @@
-import {liveHand} from './live-hand.js?v=product-3';
-import {handCamera} from './hand-camera.js?v=product-3';
-import {createRoomIntro} from './room-intro.js?v=product-3';
+import {liveHand} from './live-hand.js?v=product-4';
+import {handCamera} from './hand-camera.js?v=product-4';
+import {createRoomIntro} from './room-intro.js?v=product-4';
 import { smooth } from './story.js?v=product-3';
 import {createLandingTimeline} from './landing-timeline.js?v=product-3';
-import { createGestures } from './gestures.js?v=product-3';
+import { createGestures } from './gestures.js?v=product-4';
 import { createHeadMotion } from './head-motion.js?v=product-3';
-import { createFacets } from './facets.js?v=product-3';
+import { createFacets } from './facets.js?v=product-4';
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js?v=product-3';
-import { createAcrylic, textureClay } from './materials.js?v=product-3';
+import { createAcrylic, textureClay, prepareLettering } from './materials.js?v=product-4';
 import { createMotion } from './motion.js?v=product-3';
-import {ui} from './interface.js?v=product-3';
-import {budget} from './quality.js?v=product-3';
+import {ui} from './interface.js?v=product-4';
+import {budget,frameBudget} from './quality.js?v=product-4';
 import {createWhiteSands} from './white-sands.js?v=product-3';
-const bustAsset = fetch(new URL('../assets/bust.glb', import.meta.url)).then(response=>{if(!response.ok)throw new Error('Model load failed');return response.arrayBuffer();});
+
 
 const root = document.querySelector('#experience');
 const reviewMetrics=new URLSearchParams(location.search).has('review')?{frames:[],cpu:[]}:null;
 const canvas = document.querySelector('#scene');
 let opening = 0;
-let galleryRequested=false;
+
 let storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};
 let gestures;
 const faceAngle = -.227;
@@ -29,9 +29,9 @@ const replay = document.querySelector('#replay');
 const motionMedia=matchMedia('(prefers-reduced-motion: reduce)');
 const reduced={get matches(){return ui.reduced;},addEventListener:(...args)=>motionMedia.addEventListener(...args)};
 let renderer;
-try{renderer=new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });}
+try{renderer=new THREE.WebGLRenderer({ canvas, antialias: budget.high, alpha: false, powerPreference: 'high-performance' });}
 catch(error){ui.fail(error);throw error;}
-renderer.setPixelRatio(budget.dpr);
+
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.setClearColor(0x000000, 0);
@@ -285,13 +285,13 @@ function sizeAndCamera(progress) {
   const startRadius = overheadDistance + cubeHeight / 2;
   const halfFov = Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
   // Keep the original three-quarter portrait. On narrow screens allow room for both hands.
-  let figureRadius = 13;
+  let figureRadius = 13.9;
   for (const tip of openingTips) {
     figureRadius = Math.max(figureRadius,tip.depth+Math.abs(tip.x)/(.90*halfFov*camera.aspect),
       tip.depth-tip.y/(1.12*halfFov));
   }
   seatedOptions.portraitRadius=figureRadius;
-  const orbitRadius = (13 + Math.max(0,7/camera.aspect-4))*Math.max(1,.78/camera.aspect);
+  const orbitRadius = Math.max(13.7, 2.34+7.65/camera.aspect);
   const accordion = smooth((storyState.unfolding-.20)/.22)*(1-smooth((storyState.unfolding-.79)/.21));
   const endRadius = lerp(figureRadius,orbitRadius,descent) + accordion*3.2/camera.aspect;
   const radius = startRadius * (endRadius / startRadius) ** progress;
@@ -304,7 +304,7 @@ function sizeAndCamera(progress) {
   const eyeOffset = (eyeHeight-pivot.y)*descent;
   camera.position.y += eyeOffset;
   camera.lookAt(pivot.x, lerp(tileY, pivot.y + eyeOffset, progress), pivot.z);
-  camera.projectionMatrix.elements[9] = -.2624 * progress*(1-descent);
+  camera.projectionMatrix.elements[9] = progress*lerp(-.213, .045 + .15*(1-smooth((camera.aspect-.58)/.5)), descent);
   centerCubeSilhouette();
   if (descent > 0) camera.projectionMatrix.elements[8] *= 1-descent;
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
@@ -318,7 +318,7 @@ function render(glass) {
     facets.group.visible=cube.visible=tileGroup.visible=false;
     warmPortrait(1);scene.background=new THREE.Color(0x000000);
     renderer.setRenderTarget(null);renderer.render(scene,camera);
-    scene.background=null;warmPortrait(0);root.dataset.phase=storyState.phase;
+    scene.background=null;warmPortrait(0);
     return;
   }
   if (sculpture?.visible && !shadowPrepared) {
@@ -374,7 +374,7 @@ function render(glass) {
   }
   renderer.setClearColor(root.style.backgroundColor||'#fff',1);
   renderer.render(scene, camera);
-  root.dataset.phase = storyState.phase;
+
 }
 
 function draw(time) {
@@ -416,6 +416,7 @@ function draw(time) {
   ruby.uniforms.glass.value = ease((flight - .12) / .66);
   if(sculpture && time>=flightStart){
     updateCharacter(Math.max(0,(time-flightStart)/1000));
+    renderer.shadowMap.needsUpdate=true;
     gestures.opening((flight-.08)/.61);
   }
   sizeAndCamera(inOut(flight));
@@ -427,12 +428,12 @@ function context(){
   const s=timeline.sample(auto?.to??displayedPosition);
   if(s.name==='unfolding')return 'unfold';
   if(s.name==='delivery'&&s.progress>=.755&&s.progress<.945&&touchStart===-Infinity)return 'box';
-  if(s.name==='orbit')return s.progress>.975?'snap':'orbit';
+  if(s.name==='orbit')return s.progress>.935?'snap':'orbit';
   if(s.name==='finale')return 'snap';
   if(s.name==='seated'){
     if(s.seconds<8)return 'scroll';
-    if(s.seconds<21)return 'clap';
-    if(s.seconds<52)return 'memory';
+    if(s.seconds<22.2)return 'clap';
+    if(s.seconds>=25.8&&s.seconds<51.5)return 'memory';
   }
   return s.position>=timeline.length?'':'scroll';
 }
@@ -482,7 +483,7 @@ function command(action){
     const handled=horizontal(action==='next'?1:-1);
     if(handled&&auto){
       auto.palm=action==='next'?1:-1;
-      if(stage==='memory'&&!reduced.matches)auto.duration=1250;
+      if(stage==='memory'&&!reduced.matches&&!ui.paused)auto.duration=1250;
     }
     return handled;
   }
@@ -493,9 +494,14 @@ function command(action){
     return true;
   }
   if(action==='clap'&&stage==='clap'){
-    go(seatedAt(23),Math.max(1400,(seatedAt(23)-displayedPosition)*2.2));return true;
+    go(atMemory(0),Math.max(2050,(atMemory(0)-displayedPosition)*2.6));return true;
   }
-  if(action!=='up')return false;
+  if(action==='up'){
+    const position=auto?.to??displayedPosition;
+    go(stops.slice().reverse().find(x=>x<position-20)??0,740);
+    return true;
+  }
+  if(action!=='down')return false;
   const position=auto?.to??displayedPosition;
   const s=timeline.sample(position);
   if(stage==='snap')seat();
@@ -503,7 +509,8 @@ function command(action){
   else if(stage==='orbit')return horizontal(1);
   else if(s.name==='seated'&&s.seconds<8)go(seatedAt(8),1900);
   else if(stage==="clap")go(position>=seatedAt(19)?seatedAt(23):Math.min(seatedAt(19.3),position+420),900);
-  else if(stage==='memory'&&s.seconds<26)go(atMemory(0),1450);
+  else if(stage==='memory'&&s.seconds<26.5)go(atMemory(0),1450);
+  else if(stage==='memory'&&s.seconds>=42.5)go(seatedAt(53),1250);
   else if(s.name==='delivery'&&s.progress<.755)go(deliveryPart.start+1540,2100);
   else if(stage==='box')return command('touch');
   else if(s.name==='delivery')go(deliveryPart.end,600);
@@ -511,22 +518,16 @@ function command(action){
   else go(Math.min(deliveryPart.start+1540,position+(s.name==='seated'?800:500)),900);
   return true;
 }
-let lastWheel=-Infinity,wheelX=0,consumed=false;
 window.addEventListener('wheel',e=>{
-  if(e.ctrlKey||e.metaKey||loading)return;
-  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)*1.15){
+  if(e.ctrlKey||e.metaKey||loading||ui.reading)return;
+  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){
     e.preventDefault();
-    if(e.timeStamp-lastWheel>160){wheelX=0;consumed=false;}
-    lastWheel=e.timeStamp;
-    wheelX+=e.deltaX*(e.deltaMode===1?16:1);
-    if(!consumed&&Math.abs(wheelX)>32)consumed=horizontal(Math.sign(wheelX));
-  }else if(consumed&&e.timeStamp-lastWheel<145&&Math.abs(e.deltaY)<8){
-    e.preventDefault();
-  }else if(arriving&&e.deltaY>0){
+    return;
+  }
+  if(arriving&&e.deltaY>0){
     e.preventDefault();
     if(auto)auto.elapsed+=Math.min(300,e.deltaY*2.8);
-  }
-  else if(Math.abs(e.deltaY)>2&&e.timeStamp-lastWheel>160){auto=null;arriving=false;}
+  }else if(Math.abs(e.deltaY)>2){auto=null;arriving=false;}
 },{passive:false});
 let swipe;
 canvas.addEventListener('touchstart',e=>{
@@ -574,26 +575,37 @@ function canonicalPortrait(){
   tileGroup.visible=redProfile.visible=cube.visible=facets.group.visible=false;
   facets.group.position.y=pivot.y;sizeAndCamera(1);
 }
-let stationTimer;
+const adaptive=frameBudget();
+let stationTimer,settleTimer;
+let width=0,height=0,raster=0;
+function resolutionFor(scale){
+  const ratio=budget.ratio(width,height)*scale;
+  if(!width||!height||raster===ratio)return;
+  raster=ratio;
+  renderer.setDrawingBufferSize(width,height,ratio);
+  const resolution=renderer.getDrawingBufferSize(ruby.uniforms.resolution.value);
+  portraitTargetSize=Math.max(64,Math.ceil(Math.min(budget.portraitMax,resolution.y*.54)/64)*64);
+  backdrop.setSize(Math.max(1,Math.round(resolution.x*.72)),Math.max(1,Math.round(resolution.y*.72)));
+}
 function animateLanding(now){
   clearTimeout(stationTimer);
   frame=0;
-  if(budget.low&&!loading&&motionTime&&now-motionTime<1000/budget.fps-1){requestSway();return;}
+
   const elapsed=motionTime?Math.max(0,now-motionTime):16;
   const delta=Math.min(250,elapsed);
   motionTime=now;
   if(!ready||ui.reading||document.hidden)return;
   const renderStarted=reviewMetrics?performance.now():0;
+  clearTimeout(settleTimer);
+  const changed=adaptive.observe(elapsed);
+  if(changed||elapsed<=330)resolutionFor(adaptive.scale);
   if(wave?.isConnected){
-    if(loading&&!reduced.matches&&now-wave.start<joinStart){
-      requestSway();return;
-    }
     if(loading)loadTime=joinStart;
     wave.done();
   }
   if(loading){
     if(window.scrollY)window.scrollTo({top:0,behavior:'instant'});
-    if(!activeMode){canonicalPortrait();activeMode='portrait';motion.begin();}
+    if(!activeMode){canonicalPortrait();activeMode='portrait';motion.begin();shadowPrepared=false;}
     loadTime=reduced.matches?flightEnd:Math.min(flightEnd,loadTime+delta);
     storyState={phase:'waiting',unfolding:0,orbit:0,finale:0};opening=0;
     gestures.update(storyState);
@@ -615,20 +627,6 @@ function animateLanding(now){
   if(!auto&&!reduced.matches&&displayedPosition>=seatedAt(57)&&displayedPosition<=timeline.anchors[5]+5&&target>timeline.anchors[5]+5&&target<timeline.anchors[5]+700){
     go(timeline.anchors[5]+700,1150);
   }
-  // A cold jump can beat the idle warmup. Give the GPU a bounded
-  // dissolve while the browser still accepts a newer scroll destination.
-  const cold=!reduced.matches&&!roomReady&&(auto?.to??target)>=timeline.anchors[4];
-  if(cold){
-    coldStart??=now;
-    if(now-coldStart<560){
-      if(auto)auto.last=now;
-      root.classList.add('priming');
-      if(!preparingRoom)queueWarmup(4);
-      if(kickWarmup)setTimeout(kickWarmup,0);
-      requestSway();return;
-    }
-  }else coldStart=undefined;
-  root.classList.remove('priming');
   if(auto){
     auto.elapsed+=Math.max(0,now-auto.last);
     auto.last=now;
@@ -649,15 +647,11 @@ function animateLanding(now){
   ui.render(state);
   if(state.name!=='delivery'||state.progress<.42)touchStart=-Infinity;
   if(state.section!==selectedSection)markSection(state.section);
-  if(!preparingRoom&&!roomReady)queueWarmup(state.section);
+
   root.classList.add('finished');
   replay.disabled=false;
 
   if(state.mode!==activeMode){
-    if(state.mode==='seated'){
-      figureImage.dispose();
-      backdrop.dispose();
-    }
     canonicalPortrait();
     activeMode=state.mode;
     if(activeMode==='intro')roomIntro.begin(camera);
@@ -670,12 +664,8 @@ function animateLanding(now){
     ruby.uniforms.glass.value=1;
     tileGroup.visible=redProfile.visible=false;
     cube.scale.setScalar(1);cube.visible=opening===0;sculpture.visible=true;
-    if(!galleryRequested){
-      galleryRequested=true;
-      requestAnimationFrame(()=>facets.preload(()=>{if(activeMode==="portrait"&&opening>0)requestSway();}));
-    }
     updateCharacter(flightDuration/1000+(displayedPosition-timeline.anchors[2])/600);
-    openingSands.update(new THREE.Vector3(0,openingFloor,0),new THREE.Vector3(0,0,-1),18,(1-smooth(storyState.unfolding/.2))*.8);
+    openingSands.update(new THREE.Vector3(0,openingFloor,0),new THREE.Vector3(0,0,-1),18,(1-smooth(storyState.unfolding/.2))*.15);
     renderer.shadowMap.needsUpdate=true;sizeAndCamera(1);render(1);
     motion.setCameraEnabled(state.position<1);
   }else if(state.mode==='intro'){
@@ -683,9 +673,10 @@ function animateLanding(now){
     roomIntro.render(state.introTime,sculpture,camera.aspect,motion.current);
   }else{
     root.style.backgroundColor='#000';motion.setCameraEnabled(false);
-    roomIntro.showSeated((state.seconds-8)*1000,sculpture,camera,root.clientWidth/root.clientHeight,state.route,state.release,seatedOptions);
+    roomIntro.showSeated((state.seconds-8)*1000,sculpture,camera,camera.aspect,state.route,state.release,seatedOptions);
   }
-  root.dataset.phase=state.name;root.dataset.section=String(state.section);
+  if(root.dataset.phase!==state.name)root.dataset.phase=state.name;
+  if(root.dataset.section!==String(state.section))root.dataset.section=state.section;
   root.dataset.scrollProgress=(displayedPosition/timeline.length).toFixed(4);
   if(reviewMetrics){reviewMetrics.frames.push(now);reviewMetrics.cpu.push(performance.now()-renderStarted);if(reviewMetrics.frames.length>1200){reviewMetrics.frames.shift();reviewMetrics.cpu.shift();}}
   // At rest only the station needs an occasional frame. Align to wall time
@@ -694,7 +685,13 @@ function animateLanding(now){
     stationTimer=setTimeout(requestSway,1005-Date.now()%1000);
   }
   if((auto||displayedPosition!==target||(moving&&state.mode==='portrait'))&&!ui.paused)requestSway();
-  else window.redboxPerf?.idle?.();
+  else {
+    window.redboxPerf?.idle?.();
+    if(raster<budget.ratio(width,height))settleTimer=setTimeout(()=>{
+      if(document.hidden||ui.reading)return;
+      resolutionFor(1);requestSway();
+    },340);
+  }
 }
 const previousLoad=THREE.DefaultLoadingManager.onLoad;
 THREE.DefaultLoadingManager.onLoad=(...args)=>{previousLoad?.(...args);requestSway();};
@@ -702,42 +699,23 @@ THREE.DefaultLoadingManager.onLoad=(...args)=>{previousLoad?.(...args);requestSw
 
 function resize() {
   scrollTrack.style.height=`${window.innerHeight+timeline.length}px`;
-  const width = root.clientWidth;
-  const height = root.clientHeight;
-  if (!width || !height) return;
-  camera.aspect = width / height;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h||w===width&&h===height)return;
+  width=w;height=h;
+  camera.aspect=width/height;
   camera.updateProjectionMatrix();
   planGrid(camera.aspect);
-  renderer.setSize(width, height, false);
-  const resolution = renderer.getDrawingBufferSize(ruby.uniforms.resolution.value);
-  portraitTargetSize=Math.max(64,Math.ceil((budget.low?Math.min(384,resolution.y*.54):resolution.y*.54)/64)*64);
-  backdrop.setSize(Math.max(1, Math.round(resolution.x * .72)), Math.max(1, Math.round(resolution.y * .72)));
+  raster=0;resolutionFor(1);
   if(ready){
     if(activeMode==='intro'||activeMode==='seated')roomIntro.reframe(camera);
     requestSway();
   }
 }
-window.addEventListener('resize', resize);
+window.addEventListener('resize',resize,{passive:true});
+new ResizeObserver(resize).observe(canvas);
 resize();
 replay.addEventListener('click',()=>selectSection(1));
 reduced.addEventListener('change',requestSway);
-
-let preparingRoom,coldStart,roomReady=false,kickWarmup;
-function queueWarmup(active){
-  if(active<2||preparingRoom)return;
-  // Leave the first portrait frame and the loading wave free of set construction.
-  const prepare=kickWarmup=()=>{
-    if(kickWarmup!==prepare)return;
-    kickWarmup=undefined;
-    if(loading){preparingRoom=null;return;}
-    preparingRoom=roomIntro.preload(4).then(()=>{roomReady=true;}).catch(error=>{
-      preparingRoom=null;console.warn('Room preparation failed',error);
-    });
-  };
-  preparingRoom=true;
-  if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:1100});
-  else setTimeout(prepare,150);
-}
 
 function markSection(section){
   selectedSection=section;
@@ -746,8 +724,7 @@ function selectSection(section){
   const at=timeline.anchors[section];
   if(at===null||at===undefined)return;
   if(!ready){pendingSection=section;return;}
-  root.classList.remove('priming');
-  coldStart=undefined;
+
   arriving=false;auto=null;loading=section===1;loadTime=0;touchStart=-Infinity;
   document.documentElement.toggleAttribute('data-opening',loading);
   activeMode=undefined;displayedPosition=at;
@@ -768,11 +745,12 @@ window.addEventListener('keydown',e=>{
 });
 
 markSection(1);
-const stops=[0,440,1400,1829,2257,2686,3114,3543,3971,4400,4850,5300,6100,6500,6900,7300,7600,8200,9000,9800,10700,11200,12100,13300,14400,15340,15800,17000];
+const stops=[0,115,1330,1400,1829,2257,2686,3114,3543,3971,4400,4850,5300,6100,6500,6900,7300,7600,8200,9000,9800,10700,11200,12100,13300,14400,15340,15800,17000];
 let orderTimer;
 ui.connect({
   select:selectSection,go,invalidate:requestSway,
   pause(value){if(value){auto=null;arriving=false;}else requestSway();},
+  memory(index){go(atMemory(index),1100);},
   route(index){if(loading){pendingSection=[2,4,5][index];return;}go([0,seatedAt(8),12600][index],950);},
   step(direction){const p=auto?.to??displayedPosition;go(direction>0?(stops.find(x=>x>p+10)??timeline.length):([...stops].reverse().find(x=>x<p-10)??0),850);},
   order(){
@@ -800,10 +778,18 @@ if(new URLSearchParams(location.search).has('review'))window.redboxReview={
 document.addEventListener('visibilitychange',()=>{motionTime=0;if(!document.hidden)requestSway();});
 canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();ui.fail(new Error('WebGL context lost'));});
 requestSway();
-try{
-const bytes = await bustAsset;
-new GLTFLoader().parse(bytes, '', async ({ scene: bust }) => {
-  try{
+async function prepare(){
+  wave.progress(.06);
+  const hero=wave.bust.then(bytes=>{
+    delete wave.bust;
+    wave.progress(.12);
+    return new GLTFLoader().parseAsync(bytes,'');
+  });
+  const [{scene:bust}]=await Promise.all([
+    hero,
+    facets.preload(value=>wave.progress(.18+.34*value)),
+    prepareLettering()
+  ]);
   sculpture = bust;
   openingFloor=new THREE.Box3().setFromObject(sculpture,true).min.y-.08;
   restRotation.copy(sculpture.quaternion);
@@ -836,26 +822,39 @@ new GLTFLoader().parse(bytes, '', async ({ scene: bust }) => {
   seatedOptions.mirror=liveHand(sculpture);
   textureClay(sculpture, transmittedShadow, cube.position);
   scene.add(sculpture);
-  wave?.progress?.(.24);
   // Compile and upload under the loading grid, including the complete route.
   canonicalPortrait();
-  await facets.preload();wave?.progress?.(.48);
-  for(let i=0;i<8;i++){
-    storyState={phase:'orbit',unfolding:1,orbit:i/7,finale:0};opening=1;
-    gestures.update(storyState);sizeAndCamera(1);render(1);
+  document.addEventListener('redbox:language',async()=>{await prepareLettering();requestSway();});
+  // Include the stacked sheets, black lens, sand and unlit opening box.
+  // Keep downloads and shader compilation outside the scroll path.
+  // Compile on the real framebuffer and upload the full meshes. The grid
+  // hides this pass, so only shade a small tile on the default surface.
+  renderer.setScissor(0,0,24,24);
+  renderer.setScissorTest(true);
+  const samples=[0,460,810,1240,...Array.from({length:8},(_,i)=>1400+3000*i/7),4490,5070];
+  for(const [i,position] of samples.entries()){
+    storyState=timeline.sample(position).story;opening=storyState.unfolding;
+    openingSands.update(new THREE.Vector3(0,openingFloor,0),new THREE.Vector3(0,0,-1),position?0:18,position?0:.8);
+    cube.visible=opening===0;gestures.update(storyState);sizeAndCamera(1);render(1);
+    wave?.progress(.52+.14*(i+1)/samples.length);
     await new Promise(resolve=>requestAnimationFrame(resolve));
   }
-  wave?.progress?.(.64);
-  seatedOptions.onPrepare=value=>wave?.progress?.(.64+.30*value);
+  canonicalPortrait();
+  seatedOptions.onPrepare=value=>wave?.progress?.(.66+.32*value);
   await roomIntro.preload(4,sculpture,camera,seatedOptions);
-  roomReady=true;preparingRoom=Promise.resolve();wave?.progress?.(.94);
-  canonicalPortrait();activeMode=undefined;ready=true;
-  await document.fonts.ready;wave?.progress?.(1);
+  renderer.setScissorTest(false);
+  canonicalPortrait();activeMode=undefined;
+  await document.fonts.ready;
+  await wave?.finish();
+  ready=true;
   const shortcut=new URLSearchParams(location.search).get('memory');
   const at={ouroboros:18250,eraser:26250,past:34250}[shortcut];
   if(Number.isFinite(at)&&!pendingSection){loading=false;document.documentElement.removeAttribute('data-opening');displayedPosition=seatedAt(8+at/1000+2.5);window.scrollTo({top:displayedPosition,behavior:'instant'});requestSway();return;}
   if(pendingSection&&pendingSection!==6){selectSection(pendingSection);pendingSection=undefined;return;}
   requestSway();
-  }catch(error){console.error(error);wave?.fail?.();}
-}, error=>{console.error('Unable to load the bust geometry',error);wave?.fail?.();});
-}catch(error){console.error(error);wave?.fail?.();}
+}
+prepare().catch(error=>{
+  renderer.setScissorTest(false);
+  console.error(error);
+  wave?.fail?.();
+});
