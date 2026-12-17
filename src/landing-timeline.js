@@ -16,7 +16,7 @@ export function createLandingTimeline(includeRoomIntro=false){
   anchors[5]=add('road',700,5,'seated');
   add('approach',500,5,'seated');add('white-transition',700,5,'seated');
   add('white-walk',500,5,'seated');add('delivery',2000,5,'seated');
-  add('ascend',1200,5,'seated');
+  add('ascend',1,5,'seated');
   function sample(position){
     const at=Math.max(0,Math.min(length,position));
     const part=parts.find(p=>at<p.end)??parts.at(-1);
@@ -25,7 +25,7 @@ export function createLandingTimeline(includeRoomIntro=false){
       story:{phase:'complete',unfolding:1,orbit:1,finale:1}};
     if(part.name==='unfolding')result.story={phase:'unfolding',unfolding:progress,orbit:0,finale:0};
     if(part.name==='orbit')result.story={phase:'orbit',unfolding:1,orbit:progress,finale:0};
-    if(part.name==='finale')result.story={phase:'finale',unfolding:1,orbit:1,finale:progress*.42};
+    if(part.name==='finale')result.story={phase:'finale',unfolding:1,orbit:1,finale:progress};
     if(part.name==='room-intro')result.introTime=19500*progress;
     if(part.name==='seated')result.seconds=61*progress;
     if(part.name==='road')result.route=.14*smooth(progress);
@@ -36,7 +36,7 @@ export function createLandingTimeline(includeRoomIntro=false){
       result.route=1+.6*progress;
       result.release=clamp((progress-.43)/.16);
     }
-    if(part.name==='ascend'){result.route=1.6+.3*progress;result.release=1;}
+    if(part.name==='ascend'){result.route=1.6;result.release=1;}
     return result;
   }
   return {length,anchors,parts,sample};

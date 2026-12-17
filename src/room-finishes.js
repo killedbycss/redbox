@@ -1,15 +1,17 @@
 import * as T from '../vendor/three.module.js';
-import {budget} from './quality.js?v=product-4';
+import {budget} from './quality.js?v=product-5';
 
 export function roomTextures(){
   const loader=new T.TextureLoader(),tiles=[];
-  let atlasReady,detailsReady;
-  const ready=Promise.all([new Promise(r=>atlasReady=r),new Promise(r=>detailsReady=r)]);
+  let atlasReady,detailsReady,failAtlas,failDetails;
+  const ready=Promise.all([new Promise((resolve,reject)=>{atlasReady=resolve;failAtlas=reject;}),
+    new Promise((resolve,reject)=>{detailsReady=resolve;failDetails=reject;})]);
+  ready.catch(()=>{});
   const atlas=loader.load(new URL('../assets/room/finishes.png',import.meta.url).href,()=>{
     for(const texture of tiles)texture.needsUpdate=true;
     atlasReady();
-  },undefined,atlasReady);
-  const details=loader.load(new URL('../assets/room/details.png',import.meta.url).href,detailsReady,undefined,detailsReady);
+  },undefined,failAtlas);
+  const details=loader.load(new URL('../assets/room/details.png',import.meta.url).href,detailsReady,undefined,failDetails);
   atlas.colorSpace=details.colorSpace=T.SRGBColorSpace;
   atlas.anisotropy=details.anisotropy=8;
   function tile(x,y,horizontal=false){

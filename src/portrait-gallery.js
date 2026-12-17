@@ -2,7 +2,7 @@ import {registerPortrait} from './portrait-registration.js?v=product-3';
 import {finishPortrait} from './portrait-finish.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
-import {budget} from './quality.js?v=product-4';
+import {budget} from './quality.js?v=product-5';
 
 export const portraitSlots=['tsoi','aster',null,'socrates','musk','dostoevsky','pasternak','kojima'];
 const span=2.2;

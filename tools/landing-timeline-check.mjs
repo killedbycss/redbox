@@ -7,7 +7,7 @@ assert.equal(t.sample(Infinity).position,t.length);
 assert.equal(t.sample(t.anchors[2]).name,'unfolding');
 assert.equal(t.sample(t.anchors[4]).name,'seated');
 assert.equal(t.sample(t.anchors[5]).name,'road');
-assert.ok(Math.abs(t.sample(t.length).route-1.9)<1e-10);
+assert.ok(Math.abs(t.sample(t.length).route-1.6)<1e-10);
 assert.equal(t.sample(t.length).release,1);
 let route=0;
 for(let p=0;p<=t.length;p+=13){
@@ -29,7 +29,7 @@ assert.equal(restored.sample(restored.anchors[4]).section,4);
 console.log('Timeline boundaries, reverse sampling, route continuity and archived scene: OK');
 assert.equal(t.parts.some(p=>p.name==='pixels'),false);
 assert.equal(t.sample(t.anchors[4]).seconds,0);
-assert.ok(Math.abs(t.sample(t.anchors[4]-1e-4).story.finale-.42)<1e-5);
+assert.ok(Math.abs(t.sample(t.anchors[4]-1e-4).story.finale-1)<1e-5);
 for(const sec of [4,8,19.3,29,37,45,53,61]){
   assert.ok(Math.abs(t.sample(t.anchors[4]+sec*100).seconds-sec)<1e-6);
 }

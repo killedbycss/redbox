@@ -1,7 +1,7 @@
-import {fruit} from './fruit.js?v=product-4';
+import {fruit} from './fruit.js?v=product-5';
 import * as T from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {mergeStatic} from './merge-static.js?v=product-4';
+import {mergeStatic} from './merge-static.js?v=product-5';
 
 // Map a patch of the supplied photograph to a surface in object space.
 function detail(geometry, project) {

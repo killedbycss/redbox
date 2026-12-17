@@ -33,3 +33,19 @@ assert.ok(across[0].x>alone[0].x);
 mirror.reset();
 assert.deepEqual(draw([]),rest);
 console.log('Tracked wrists lift, separate, cross the centre without switching, and return to rest');
+
+// Identical wrist and knuckles, only the index finger bends.
+const palm=Array.from({length:21},()=>({x:.72,y:.62,z:0}));
+for(let digit=0;digit<5;digit++)for(let joint=0;joint<4;joint++){
+  palm[1+digit*4+joint]={x:.63+digit*.04,y:.52-joint*.04,z:0};
+}
+const index=figure.getObjectByName('finger2-2R'),little=figure.getObjectByName('finger5-2R');
+draw([palm]);
+const straight=index.quaternion.clone(),still=little.quaternion.clone();
+palm[7].y=.48;palm[7].z=-.05;palm[8].y=.52;palm[8].z=-.08;
+draw([palm]);
+assert.ok(straight.angleTo(index.quaternion)>.5);
+assert.ok(still.angleTo(little.quaternion)<.02);
+mirror.reset();
+assert.deepEqual(draw([]),rest);
+console.log('Independent finger flexion and release OK');

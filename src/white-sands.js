@@ -33,6 +33,8 @@ export function createWhiteSands(){
       void main(){
         vec2 p=point.xz;
         float range=length(cameraPosition-(modelMatrix*vec4(point,1.)).xyz);
+        float mist=smoothstep(36.,106.,range);
+        if(mist>=1.){gl_FragColor=vec4(1.);return;}
         vec3 n=normalize(slope);
         float sun=dot(n,normalize(vec3(1.,.49,.38)));
         float shade=1.-smoothstep(-.32,.65,sun);
@@ -41,11 +43,12 @@ export function createWhiteSands(){
         float u=dot(p,vec2(.78,.63)),v=dot(p,vec2(-.63,.78));
         float phase=12.*u+2.4*sin(.83*v+.42*u)+1.1*sin(1.4*v-.27*u);
         float detail=1.-smoothstep(.55,3.1,fwidth(phase));
-        float ripple=sin(phase+.65*sin(phase));
-        float drift=smoothstep(-.8,.62,sin(.41*v+.13*u)+.48*cos(.64*u-.31*v));
-        value-=detail*(.034+.044*ripple)*(.16+.84*drift);
+        if(detail>0.){
+          float ripple=sin(phase+.65*sin(phase));
+          float drift=smoothstep(-.8,.62,sin(.41*v+.13*u)+.48*cos(.64*u-.31*v));
+          value-=detail*(.034+.044*ripple)*(.16+.84*drift);
+        }
         vec3 sand=vec3(value)*vec3(1.,.995,.982);
-        float mist=smoothstep(36.,106.,range);
         gl_FragColor=vec4(mix(vec3(1.),sand,reveal*(1.-mist)),1.);
         #include <colorspace_fragment>
       }`

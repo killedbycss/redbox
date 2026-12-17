@@ -1,6 +1,6 @@
-import { createGallery } from './portrait-gallery.js?v=product-4';
+import { createGallery } from './portrait-gallery.js?v=product-5';
 import * as THREE from '../vendor/three.module.js';
-import { createAcrylic } from './materials.js?v=product-4';
+import { createAcrylic } from './materials.js?v=product-6';
 import { smooth } from './story.js?v=product-3';
 
 export function createFacets(center,width,height,acrylic,figureTexture,faceAngle,figureFrame=new THREE.Vector4(.5,.5,1,1)) {
@@ -13,10 +13,11 @@ export function createFacets(center,width,height,acrylic,figureTexture,faceAngle
   const ring = [];
   const radial = new THREE.Vector3();
   const destination = new THREE.Vector3();
+  const unfoldingFrost={value:0};
   function pane(color) {
     const material = createAcrylic(acrylic.uniforms.backdrop.value,{
       figureImage:{value:figureTexture},
-      figureFrame:{value:figureFrame},
+      figureFrame:{value:figureFrame},unfoldingFrost,
       reveal:{value:0},paneColor:{value:new THREE.Color(color)},
     });
     material.side = THREE.DoubleSide;
@@ -50,6 +51,7 @@ export function createFacets(center,width,height,acrylic,figureTexture,faceAngle
     const {unfolding:u,orbit,finale}=state;
     group.visible=u>0 && state.phase!=='complete';
     if(!group.visible)return;
+    unfoldingFrost.value=1-smooth((u-.72)/.28);
     lid.position.y=height/2+smooth(u/.24)*8;
     lid.visible=u<.3;
     const launch=smooth(u/.22);
@@ -88,15 +90,15 @@ export function createFacets(center,width,height,acrylic,figureTexture,faceAngle
         } else mesh.visible=collapse<1;
       });
     });
-    // The black lens becomes the room before the hand rises for the snap.
+    // Expand the black pane after the finger releases.
     // The figure texture uses the same warm studio throughout this expansion.
     const black=ring.find(lens=>lens.slot===2).mesh;
-    const expansionToRoom=smooth(finale/.16);
+    const expansionToRoom=smooth((finale-.43)/.17);
     if(expansionToRoom>0){
       black.scale.setScalar(1+95*expansionToRoom);
       black.renderOrder=8;
     }else black.renderOrder=2;
-    if(u>.30 && finale<.45) {
+    if(u>.30 && finale<.60) {
       group.updateMatrixWorld(true);
       gallery.draw(renderer,camera,group.position);
     }

@@ -8,11 +8,11 @@ const constrained=mobile||device.deviceMemory<=4||device.hardwareConcurrency<=4;
 export const quality=['high','low'].includes(requested)?requested:constrained?'low':'auto';
 const low=quality==='low',high=quality==='high';
 export const budget={
-  low,high,samples:low?0:4,shadow:2048,portraitMax:low?448:640,
+  low,high,samples:low?2:4,shadow:2048,portraitMax:low?640:896,
   ratio(width,height){
     const dpr=Math.min(globalThis.devicePixelRatio||1,low?1.5:2);
     if(high)return dpr;
-    return Math.min(dpr,Math.sqrt((low?540000:1360000)/(width*height)),2560/Math.max(width,height));
+    return Math.min(dpr,Math.sqrt((low?840000:2420000)/(width*height)),2560/Math.max(width,height));
   }
 };
 if(globalThis.document)document.documentElement.dataset.quality=quality;
@@ -35,6 +35,6 @@ export function frameBudget(){
       total=late=0;
       return previous!==level;
     },
-    get scale(){return [1,.82,.68][level];}
+    get scale(){return [1,.9,.82][level];}
   };
 }

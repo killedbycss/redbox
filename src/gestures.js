@@ -143,14 +143,14 @@ export function createGestures(figure) {
   const shoulders=['L','R'].map(side=>bones.get('upperarm01'+side).node.getWorldPosition(vector()));
   const chest=shoulders[0].clone().lerp(shoulders[1],.5).add(vector(0,-.72,.9));
   for(const [side,sign] of [['L',1],['R',-1]]){
-    reach(bones,side,chest.clone().add(vector(sign*.15,sign*.028,0)),vector(sign*.42,-1,.3),vector(0,.93,.35),vector(0,-.2,1),1,.018);
+    reach(bones,side,chest.clone().add(vector(sign*.44,sign*.018,.24)),vector(sign*.38,-1,.1),vector(sign*.25,.67,.68),vector(-sign*.45,.1,.88),1,.12);
   }
   for(const track of tracks){track.gather=track.node.quaternion.clone();track.node.quaternion.copy(track.opening);}
   // A control pose keeps both elbows below the wrists while the palms
   // turn out. Spherical Bézier interpolation avoids a hitch at mid-reach.
   for(const [side,sign] of [['L',1],['R',-1]]){
-    reach(bones,side,chest.clone().add(vector(sign*1.84,.41,.98)),
-      vector(sign*.5,-1,-.25),vector(sign*.84,.13,.56),vector(-sign*.21,.95,.24),1,.035);
+    reach(bones,side,chest.clone().add(vector(sign*1.58,.32,.56)),
+      vector(sign*.5,-1,-.25),vector(sign*.88,.12,.49),vector(-sign*.14,.9,.42),1,.07);
   }
   for(const track of tracks){
     track.arc=track.node.quaternion.clone();
@@ -161,7 +161,8 @@ export function createGestures(figure) {
     opening(amount){
       for(const track of tracks){
         const lag=track.node.name.startsWith('finger')?.072:track.node.name.startsWith('wrist')?.044:0;
-        const t=smooth((amount-lag)/(1-lag));
+        const u=THREE.MathUtils.clamp((amount-lag)/(1-lag),0,1);
+        const t=u*u*(3-2*u);
         blend.copy(track.arc).slerp(track.opening,t);
         track.node.quaternion.copy(track.gather).slerp(track.arc,t).slerp(blend,t);
       }
@@ -172,9 +173,9 @@ export function createGestures(figure) {
     },
     update(state) {
     const lower = smooth((state.unfolding-.08)/.77);
-    const lift = smooth((state.finale-.11)/.23);
+    const lift = smooth((state.finale-.03)/.31);
     const release = smooth((state.finale-.375)/.035);
-    const settle = smooth((state.finale-.66)/.29);
+    const settle = smooth((state.finale-.445)/.15);
     for(const track of tracks) {
       track.node.quaternion.copy(track.opening).slerp(track.rest,lower)
         .slerp(track.pinch,lift).slerp(track.release,release).slerp(track.rest,settle);

@@ -29,10 +29,13 @@ const gestures=createGestures(figure);
 const pos=name=>figure.getObjectByName(name).getWorldPosition(new Vector3());
 const points=()=>['L','R'].map(side=>pos('wrist'+side));
 const rest=points();
-let previous;
+let previous,previousSpan=0;
 for(let i=0;i<=100;i++){
   gestures.opening(i/100);
   const frame=points();
+  const span=frame[0].x-frame[1].x;
+  assert.ok(span>=previousSpan-.003,'Wrists cross or turn back during the opening');
+  previousSpan=span;
   if(previous)for(let j=0;j<2;j++)assert.ok(previous[j].distanceTo(frame[j])<.17,'Unstable wrist');
   previous=frame;
 }

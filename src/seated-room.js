@@ -1,16 +1,16 @@
 import {rubyDrop} from './room-glass.js?v=product-3';
-import {createAcrylic} from './materials.js?v=product-4';
+import {createAcrylic} from './materials.js?v=product-6';
 import {headMount,boxWidth,boxHeight,boxGeometry} from './head-box.js?v=product-3';
 import {holdGift,watchGift,reach} from './hand-poses.js?v=product-3';
 import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
-import {createWhiteSands} from './white-sands.js?v=product-3';
+import {createWhiteSands} from './white-sands.js?v=product-5';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=product-4';
-import {createRoomProps} from './room-props.js?v=product-4';
-import {roomTextures,lightRoom} from './room-finishes.js?v=product-4';
+import {createMemoryWorlds} from './memory-worlds.js?v=product-5';
+import {createRoomProps} from './room-props.js?v=product-5';
+import {roomTextures,lightRoom} from './room-finishes.js?v=product-5';
 import {smooth} from './story.js?v=product-3';
-import {mergeStatic} from './merge-static.js?v=product-4';
+import {mergeStatic} from './merge-static.js?v=product-5';
 
 export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=roomTextures()){
   const rig=portraitLights();
@@ -438,17 +438,19 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
   return {
     texturesReady:()=>!!finishes.atlas.image,
     reframe(camera){baselineCamera?.copy(camera);},
+    prepareMemories(renderer,aspect,onProgress){return memoryWorlds.preload(renderer,aspect,onProgress);},
     async preload(renderer,figure,camera,options){
       const aspect=camera?.aspect??renderer.domElement.clientWidth/renderer.domElement.clientHeight;
-      await Promise.all([finishes.ready,memoryWorlds.preload(renderer,aspect,p=>options?.onPrepare?.(p*.45))]);
+      await finishes.ready;
+      if(!options?.skipMemories)await this.prepareMemories(renderer,aspect);
       if(!figure||!camera)return;
       this.begin(figure,camera);
       // Exercise every material variant, actor, memory and transmission pass
       // while the opaque loading grid still covers the canvas.
       // Each pose adds a light rig, material or render pass. The table,
       // speakers and books all share the frame at 18.5 seconds.
-      const poses=[[0,0],[2.4,0],[8.5,0],[18.5,0],[20.6,0],[27,0],[28,0],[44,0],[60,0],
-        [61,.2],[61,.42],[61,.9],[61,1.32],[61,1.9]];
+      const poses=options?.skipMemories?[[0,0],[8.5,0],[18.5,0],[61,.42],[61,1.6]]:
+        [[0,0],[2.4,0],[8.5,0],[18.5,0],[20.6,0],[27,0],[28,0],[44,0],[60,0],[61,.2],[61,.42],[61,.9],[61,1.32],[61,1.6]];
       for(const [index,[seconds,route]] of poses.entries()){
         await this.render(seconds,figure,renderer,aspect,route,undefined,undefined,options,true);
         options?.onPrepare?.(.45+.55*(index+1)/poses.length);
@@ -524,7 +526,6 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       const forwardShift=1.25*approach*(1-shift);
       if(!preview){
         for(const {node,q} of bones.values())node.quaternion.copy(q);
-        if(seconds<1.4)options.gestures?.update({unfolding:1,finale:.42+.58*seconds/1.4});
         figure.scale.copy(initial.scale);
         figure.position.copy(initial.position);
         figure.position.z+=2.4*approach-forwardShift;
@@ -680,18 +681,23 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
           face.material.uniforms.phase.value=t;
         }
       }
-      const clap=smooth((decor-11.4)/.95)*(1-smooth((decor-12.95)/1.15));
+      const clap=smooth((decor-11.45)/.72)*(1-smooth((decor-12.77)/.62));
       const shoulders=['L','R'].map(side=>bones.get('upperarm01'+side)?.node);
       const chest=shoulders.every(Boolean)
         ? shoulders[0].getWorldPosition(new THREE.Vector3()).lerp(shoulders[1].getWorldPosition(new THREE.Vector3()),.5)
         : figure.position.clone().add(new THREE.Vector3(0,1,0));
       if(clap>0){
-        // Brief, clean pad contact. Parallel fingers and a small stagger keep
-        // both sets of knuckles outside the other hand's volume.
-        const contact=smooth((decor-12.20)/.22)*(1-smooth((decor-12.54)/.38));
+        // Use the seated shoulder axis so the arms stay on their own side.
+        const sideAxis=shoulders[0].getWorldPosition(new THREE.Vector3()).sub(chest).normalize();
+        const contact=smooth((decor-12.14)/.19)*(1-smooth((decor-12.38)/.38));
         for(const [side,sign] of [['L',1],['R',-1]]){
-          const target=chest.clone().add(new THREE.Vector3(sign*(.98-.87*contact),-.32+sign*.025,-1.35-sign*.025));
-          reach(bones,side,target,new THREE.Vector3(sign*.6,-1,.2),new THREE.Vector3(0,.94,-.34),new THREE.Vector3(0,-.1,-1),clap,.012);
+          const outward=sideAxis.clone().multiplyScalar(sign);
+          const target=chest.clone().addScaledVector(outward,.83-.715*contact);
+          target.y-=.57-.13*contact+sign*.045;
+          target.z-=1.52+.21*contact+sign*.04;
+          const fingers=new THREE.Vector3(0,.76,-.65).addScaledVector(outward,-.19*(1-contact));
+          reach(bones,side,target,outward.multiplyScalar(.7).add(new THREE.Vector3(0,-1,.16)),
+            fingers,new THREE.Vector3(0,.65,.76),clap,.025);
         }
       }
       const swipeIndex=Math.floor((decor-18)/8);
@@ -702,8 +708,6 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       const immersion=memoryIndex<0?0:smooth(memoryTime/1.5)*(1-smooth((memoryTime-24)/1.5));
       const beat=decor-18-swipeIndex*8;
       const swipe=swipeIndex>=0&&swipeIndex<4?smooth(beat/.6)*(1-smooth((beat-1.4)/.85)):0;
-      // Scripted contact always wins over the live mirror.
-      if(!preview&&sit>0)options.mirror?.apply(sit*(1-clap)*(1-swipe),true);
       if(swipe>0){
         const reach=chest.clone().add(new THREE.Vector3(-1.25+1.85*smooth((beat-.5)/.83),.06,-1.68));
         handsToBox(bones,reach,swipe,0,'R');
@@ -828,10 +832,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         skylight.groundColor.setHex(0xd8caca).lerp(sandBounce,daylight);
         rim.color.setHex(0xfff3dc).lerp(scene.fog.color,daylight);
         actorKey.intensity=THREE.MathUtils.lerp(10.8,3.9,adapt)+.39*daylight;
-        skylight.intensity=.11+.73*adapt+.21*daylight;
+        skylight.intensity=.93-.09*adapt+.21*daylight;
         rim.intensity=adapt*(3.1+1.65*daylight);
         shadowFloor.position.copy(figure.position).setY(roadY+.002);
-        shadowFloor.material.opacity=.27*whiteout;
+        shadowFloor.material.opacity=.18*whiteout;
         shadowFloor.visible=whiteout>0;
       }
       roadMaterial.opacity=1-smooth((route-.535)/.15);
@@ -896,6 +900,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         fill.color.setHex(0xffffff);fill.groundColor.setHex(0xdcd8d1);
         fill.intensity=1.46;key.intensity=3.6;
       }
+      fill.intensity+=.82*smooth((route-.035)/.115)*(1-smooth((route-.33)/.12));
       rig.visible=travel<1 && sources.length>0;
       if(rig.visible){
         for(const [light,intensity] of sources)light.intensity=intensity*(1-travel);
@@ -930,7 +935,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       props.rug.visible=true;
       footShade.visible=route>.20 || (!preview && seconds<7);
       footShade.renderOrder=4;
-      footShade.material.opacity=(.58-.25*daylight)*(seconds<7?1-seated:smooth((route-.20)/.04));
+      footShade.material.opacity=(.39-.20*daylight)*(seconds<7?1-seated:smooth((route-.20)/.04));
       footShade.position.copy(figure.position).setY(roadY+.02);
       visitorShade.visible=delivery>0;
       visitorShade.material.opacity=.35;
@@ -957,7 +962,11 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         orbitCamera.projectionMatrixInverse.copy(orbitCamera.projectionMatrix).invert();
       }
       portraitFill.position.copy(direction).addScaledVector(right,-.39).setY(.47);
-      portraitFill.intensity=.89*smooth((delivery-.23)/.61);
+      // Keep the back readable as the figure moves onto the actor layer.
+      if(route>.33&&route<.5){
+        portraitFill.position.copy(direction).negate().addScaledVector(right,-.36).setY(.55);
+        portraitFill.intensity=2.35*(1-smooth((route-.33)/.17));
+      }else portraitFill.intensity=.89*smooth((delivery-.23)/.61);
       for(const {pivot} of gazePivots)pivot.quaternion.identity();
       visitor.visible=delivery>0;
       mask.visible=gift.visible=delivery>0;
@@ -1107,10 +1116,12 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
           renderer.autoClear=true;
         }
       }
+      if(!preparing&&delivery>=.965&&gift.visible&&ascend===0)
+        options.boxType?.(gift,orbitCamera,true,smooth((delivery-.965)/.026));
       if(preparing){
-        return prepareView(renderer,scene)
-          .then(()=>route>.33?prepareView(renderer,actorScene):undefined)
-          .then(draw);
+        const programs=[prepareView(renderer,scene)];
+        if(route>.33)programs.push(prepareView(renderer,actorScene));
+        return Promise.all(programs).then(draw);
       }
       draw();
       function draw(){

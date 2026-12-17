@@ -78,26 +78,10 @@ export function textureClay(sculpture, glass, cubeCenter) {
   }
 }
 
-let lettering;
-export async function prepareLettering(){
-  await document.fonts.load('120px Bebas','КРАСНАЯ КОРОБКА');
-  if(!lettering){
-    const surface=document.createElement('canvas');
-    surface.width=1024;surface.height=192;
-    lettering=new THREE.CanvasTexture(surface);
-  }
-  const context=lettering.image.getContext('2d');
-  context.clearRect(0,0,1024,192);
-  context.font='166px Bebas';context.textAlign='center';context.textBaseline='middle';
-  context.fillStyle='white';
-  context.fillText(document.documentElement.lang==='en'?'RED BOX':'КРАСНАЯ КОРОБКА',512,109,990);
-  lettering.needsUpdate=true;
-}
 export function createAcrylic(texture, lens = null) {
   return new THREE.ShaderMaterial({
     defines: lens ? { FIGURE_WINDOW: 1 } : {},
     uniforms: {
-      label: {get value(){return lettering??null;}},
       glass: { value: 0 },
       contact: { value: 1 },
       ...lens,
@@ -119,7 +103,6 @@ export function createAcrylic(texture, lens = null) {
     `,
     fragmentShader: `
       uniform float glass,contact;
-      uniform sampler2D label;
       uniform vec3 pigment;
       #ifdef FIGURE_WINDOW
         uniform sampler2D figureImage;
@@ -133,7 +116,7 @@ export function createAcrylic(texture, lens = null) {
           #endif
         #endif
         uniform vec3 paneColor;
-        uniform float reveal;
+        uniform float reveal,unfoldingFrost;
       #endif
       uniform sampler2D backdrop;
       uniform vec2 resolution;
@@ -283,10 +266,15 @@ export function createAcrylic(texture, lens = null) {
           // The hero stays sharp behind his black lens.
           vec2 figureUV=(uv-figureFrame.xy)*figureFrame.zw+.5;
           vec4 figure=any(lessThan(figureUV,vec2(0.)))||any(greaterThan(figureUV,vec2(1.)))?vec4(0.):texture2D(figureImage,figureUV);
+          if(dot(paneColor,paneColor)>.00001 && unfoldingFrost>0. && figure.a>0.){
+            vec4 blurred=frosted(figureImage,figureUV,diffusion*figureFrame.zw*1.9);
+            figure=mix(figure,blurred,unfoldingFrost);
+          }
           #ifdef PORTRAIT
             if(hasPortrait) {
               vec2 q=(uv-portraitFrame.xy)*portraitFrame.zw+.5;
-              vec4 bust=frosted(portrait,q,diffusion*portraitFrame.zw*1.15);
+              vec2 grain=vec2(etching,high)*pixelScale*.009;
+              vec4 bust=frosted(portrait,q+grain*portraitFrame.zw,diffusion*portraitFrame.zw*3.7);
               figure=joinNeck(uv,q,figure,bust);
             }
           #endif
@@ -303,11 +291,11 @@ export function createAcrylic(texture, lens = null) {
               // Keep the red material at the perimeter and neutralise its
               // colour cast in the viewing area around the painted head.
               vec3 filtered=figure.rgb*mix(vec3(.99,.975,.966),paneColor*.38+vec3(.69),.32)+veil*figure.a*.54+glassColor*(1.-figure.a);
-              lensColor=mix(filtered,lensColor,.62*edge);
+              lensColor=mix(filtered,glassColor,.16*figure.a+.14*edge);
             }
           #endif
           lensColor+=vec3(.045,.026,.02)*smoothstep(.973,1.,edge)*(.44+.56*upperGlow);
-          if(!blackLens)lensColor*=1.0+(.020*frost+.015*etching+.011*haze)*figure.a;
+          if(!blackLens)lensColor*=1.0+(.045*frost+.075*etching+.011*haze)*figure.a;
           #ifdef PORTRAIT
             if(hasPortrait && cubePoint.y<-.545){
               // Under the neck the lit rim would read as a horizontal seam.
@@ -320,12 +308,6 @@ export function createAcrylic(texture, lens = null) {
         gl_FragColor = vec4(acrylic, 1.0);
         #include <tonemapping_fragment>
         gl_FragColor.rgb = mix(red, gl_FragColor.rgb, glass);
-        #if !defined(FIGURE_WINDOW) && !defined(SMOKED)
-          vec2 stamp=vec2(faceUV.x,(faceUV.y-.795)*5.);
-          float ink=texture2D(label,stamp).a;
-          float visibleInk=smoothstep(.7,.98,glass*contact)*smoothstep(.70,.96,max(facets.x,facets.z));
-          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(1.,.84,.73),ink*visibleInk*clamp(.1+.53*stamp.y,0.,.58));
-        #endif
         #include <colorspace_fragment>
       }
     `,

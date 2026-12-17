@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {budget,frameBudget} from '../src/quality.js';
 const control=frameBudget();
 for(const [w,h] of [[390,844],[1536,1000],[3840,2160]]){
-  assert.ok(w*h*budget.ratio(w,h)**2<=1360001);
+  assert.ok(w*h*budget.ratio(w,h)**2<=2420001);
 }
 for(let i=0;i<42;i++)control.observe(i===8?77:16.67);
 assert.equal(control.scale,1);

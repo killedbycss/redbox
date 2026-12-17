@@ -1,6 +1,6 @@
 import {optics} from './memory-optics.js?v=product-3';
 import {paperDesk,deskReady} from './paper-desk.js?v=product-3';
-import {budget} from './quality.js?v=product-4';
+import {budget} from './quality.js?v=product-5';
 import {glassStation,stationReady} from './glass-station.js?v=product-3';
 import {foreground} from './memory-ground.js?v=product-3';
 import {lighting} from './memory-motion.js?v=product-3';
@@ -112,16 +112,17 @@ export function createMemoryWorlds(){
         // All texture requests have now been issued; wait for decode before upload.
         const started=performance.now();
         while(!(index===0?projectionReady(0,portrait):index===1?deskReady():stationReady())){
-          if(performance.now()-started>30000)throw new Error('Memory textures did not load');
+          if(performance.now()-started>120000)throw new Error('Memory textures did not load');
           await new Promise(resolve=>setTimeout(resolve,35));
         }
         world.prepare(renderer);
         // Allocate the actual framebuffers and issue all draws, but shade
-        // only a tile while the progress grid is covering the scene.
+        // only a tile while this world is off screen.
         for(const target of [...targets,output])target.scissorTest=true;
         this.render(renderer,index,index===0?1:.5,1,8*index+1);
         for(const target of [...targets,output])target.scissorTest=false;
-        onProgress?.((index+1)/3);
+        lastFrame=undefined;
+        onProgress?.(index+1);
         await new Promise(resolve=>requestAnimationFrame(resolve));
       }
       lastFrame=undefined;
