@@ -1,4 +1,4 @@
-import {copy,bindWords} from './copy.js?v=product-20';
+import {copy,bindWords} from './copy.js?v=product-33';
 import {createScore} from './audio.js?v=product-14';
 
 const $=s=>document.querySelector(s),root=$('#experience'),html=document.documentElement;
@@ -26,16 +26,16 @@ function show(element,value){
   if(element.hidden===!value)return;
   element.hidden=!value;element.inert=!value;
 }
-function menu(open){
+function menu(open,keyboard=false){
   if(panel.hidden===!open)return;
   panel.hidden=!open;
   shortcuts.inert=open;
-  if(open)$('#language').focus({preventScroll:true});
+  if(open&&keyboard)$('#language').focus({preventScroll:true});
   else if(panel.contains(document.activeElement))toggle.focus({preventScroll:true});
   toggle.setAttribute('aria-expanded',String(open));
   toggle.setAttribute('aria-label',open?t.close:t.menu);
 }
-toggle.addEventListener('click',()=>menu(panel.hidden));
+toggle.addEventListener('click',event=>menu(panel.hidden,event.detail===0));
 document.addEventListener('pointerdown',e=>{if(!$('#settings').contains(e.target))menu(false);});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){menu(false);toggle.focus();}});
 
@@ -72,7 +72,9 @@ for(let i=0;i<3;i++){
   button.onclick=()=>hooks.route?.(i);$('#route-nav').append(button);
 }
 function translate(){
-  html.lang=lang;html.dataset.language=lang;t=copy[lang];document.title=t.title;
+  html.lang=lang;html.dataset.language=lang;
+  html.dir=lang==='ar'?'rtl':'ltr';
+  t=copy[lang];document.title=t.title;
   for(const name of ['description','og:description','twitter:description'])$(`meta[${name.startsWith('og:')?'property':'name'}="${name}"]`)?.setAttribute('content',t.description);
   for(const name of ['og:title','twitter:title'])$(`meta[${name.startsWith('og:')?'property':'name'}="${name}"]`)?.setAttribute('content',t.title);
   $('meta[property="og:site_name"]').content=t.title;
@@ -85,6 +87,8 @@ function translate(){
   text($('#box-title'),t.brand.toUpperCase());
   $('meta[name="twitter:image:alt"]').content=$('meta[property="og:image:alt"]').content;
   text($('#box-ending'),t.replay);
+  text($('#box-owned'),t.owned);
+  text($('#special-thanks'),t.thanks);
   const [author,curator]=$('#credits').children;
   text(author.firstElementChild,t.made);
   text(author.lastElementChild,t.author);
@@ -99,6 +103,7 @@ function translate(){
     picker.value=lang;
     picker.setAttribute('aria-label',t.language);
   }
+  $('.language-row span').textContent=$('#language').selectedOptions[0].textContent;
   $('#replay').setAttribute('aria-label',t.replayAnimation);
   $('#read-nav').setAttribute('aria-label',t.route);
   text($('#autoplay span'),t.autoplay);
@@ -153,6 +158,8 @@ function language(event){
   document.dispatchEvent(new Event('redbox:language'));
 }
 $('#language').onchange=$('#read-language').onchange=language;
+const stackedFeatures=matchMedia('(max-width:760px) and (max-aspect-ratio:6/5)');
+stackedFeatures.addEventListener('change',()=>{lastKey='';if(lastState)render(lastState);});
 const worlds=$('#worlds'),features=$('#features'),limits=$('#limits-copy');
 const shortcuts=$('#shortcuts');
 
@@ -267,7 +274,7 @@ function render(s){
           layout='room';heading=t.room;
           description=t.welcome;
         }
-      }else if(sec<19.4){layout='feature';feature=Math.floor((sec-8)/4);}
+      }else if(sec<19.4){layout='feature';feature=stackedFeatures.matches&&sec>=16&&sec<16.32?1:Math.floor((sec-8)/4);}
       else if(sec<26.5){layout='clap';description=t.clap;}
       else if(sec<51.5){
         layout='memory';world=Math.min(2,Math.floor((sec-26.5)/8));
@@ -280,7 +287,7 @@ function render(s){
     }else if(s.name==='delivery'){
       layout='delivery';
       if(p>=.255&&p<.56)quote=t.speech;
-      else if(p>=.64&&p<.96){
+      else if(p>=.755&&p<.96){
         heading=t.reach;
         description=t.worry;
       }
@@ -291,7 +298,8 @@ function render(s){
   }
   if(layout==='screen')heading=t.nextQuestion;
   const showFood=feature===1&&sec>=13.3;
-  const showCredits=layout==='end'||(s.name==='delivery'&&p>=.985);
+  const atEnd=layout==='end'||(s.name==='delivery'&&p>=.985);
+  const showCredits=atEnd&&!root.hasAttribute('data-order');
   const caption=layout==='facets'&&p>=.83;
   if(layout==='limits')root.style.setProperty('--limits-opacity',Math.max(0,Math.min(1,(57.5-sec)/1.15)));
   const signature=$('#visitor-signature'),name=$('#visitor-name').value.trim();
@@ -303,6 +311,7 @@ function render(s){
     signature.style.opacity=s.name==='seated'?Math.min(1,(1.65-sec)/1.35):1;
   }
   show($('#box-ending'),showCredits);
+  show($('#box-owned'),atEnd&&!showCredits);
   const key=[caption,layout,theme,heading,quote,feature,world,group,showFood,showCredits].join('|');
   if(key===lastKey)return;
   lastKey=key;
@@ -327,11 +336,13 @@ function render(s){
     },85);
   }
   show($('#credits'),showCredits);
+  root.toggleAttribute('data-credits',showCredits);
+  $('#special-thanks').inert=!showCredits;
   show($('#scene-heading'),!!heading);text($('#scene-heading'),heading);text($('#scene-description'),description);
   show($('#portrait-quote'),!!quote);text($('#portrait-quote p'),quote);
   show($('#portrait-quote cite'),!!speaker);text($('#portrait-quote cite'),speaker);
   for(const [i,row] of [...features.children].entries()){
-    const visible=i===feature||(feature===1&&i===0);
+    const visible=i===feature||(feature===1&&i===0)||(stackedFeatures.matches&&feature===2);
     if(visible){
       row.departure?.cancel();row.departure=null;
       if(row.hidden){enter(row.firstChild);enter(row.lastChild,125);}

@@ -49,11 +49,20 @@ export function model(index,portrait){
     side:T.DoubleSide,toneMapped:false,
     uniforms:{photo:{value:projection(index,portrait)},mask:{value:index===0?texture('ouroboros'):null},vertical:{value:portrait},depthMap:{value:null},clay:{value:0},range:{value:new T.Vector2(camera.near,camera.far)},power:{value:0}},
     vertexShader:`attribute vec3 uvq;
+      #ifdef COILS
+      attribute vec2 wave;
+      uniform vec2 phase;
+      #endif
       varying vec3 coord,n;
       void main(){
         coord=uvq;
         n=normalMatrix*normal;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        vec3 pos=position;
+        #ifdef COILS
+        float x=dot(wave,phase);
+        pos+=vec3(49.*x,80.*(wave.y*phase.x-wave.x*phase.y),42.*x);
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`uniform sampler2D photo,depthMap,mask; uniform bool vertical;
       uniform float clay,power;
@@ -249,7 +258,7 @@ export function model(index,portrait){
     fit(w/h);
     // Only bake the reference-projected surfaces. Dynamic meshes are still
     // at their construction transforms until the first animation sample.
-    const excluded=scene.children.filter(n=>n.visible&&n.material!==material&&n!==sky);
+    const excluded=scene.children.filter(n=>n.visible&&n.material!==material&&!n.material?.defines?.COILS&&n!==sky);
     for(const object of excluded)object.visible=false;
     scene.overrideMaterial=new T.MeshDepthMaterial({side:T.DoubleSide});
     renderer.setRenderTarget(bake);renderer.render(scene,camera);

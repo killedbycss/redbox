@@ -1,4 +1,4 @@
-import {createRoomIntro} from './room-intro.js?v=product-20';
+import {createRoomIntro} from './room-intro.js?v=product-26';
 import { createStory, smooth } from './story.js?v=product-3';
 import { createGestures } from './gestures.js?v=product-20';
 import { createHeadMotion } from './head-motion.js?v=product-20';

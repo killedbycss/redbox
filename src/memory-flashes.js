@@ -41,7 +41,7 @@ const fragmentShader=`
     #include <colorspace_fragment>
   }`;
 
-export function flashes(m,coils,P){
+export function flashes(m,coils,P,sample){
   const {scene,point,w,horizon,f}=m;
   const vertices=coils.geometry.attributes.position;
   const material=new T.MeshStandardMaterial({color:0x656975,emissive:0x15191d,metalness:.35,roughness:.45});
@@ -54,10 +54,11 @@ export function flashes(m,coils,P){
       const score=dx*dx+dy*dy;
       if(score<closest){closest=score;anchor=j;ox=dx;oy=dy;}
     }
-    const at=new T.Vector2();
+    const at=new T.Vector2(),v=new T.Vector3();
     return ()=>{
-      const d=-vertices.getZ(anchor)/f;
-      return at.set(vertices.getX(anchor)/d+w*.5-ox,horizon-vertices.getY(anchor)/d-oy);
+      sample(anchor,v);
+      const d=-v.z/f;
+      return at.set(v.x/d+w*.5-ox,horizon-v.y/d-oy);
     };
   }
   const vents=[[920,673,-.26,93],[1252,732,2.79,71],[658,510,3.3,76],[1410,211,-.43,88],[1264,252,2.89,60]].map(([x,y,angle,length],i)=>{

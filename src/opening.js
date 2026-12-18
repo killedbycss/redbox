@@ -4,18 +4,29 @@
   grid.setAttribute('role','progressbar');
   const requested=new URLSearchParams(location.search).get('lang');
   const html=document.documentElement;
-  const preferred=(navigator.languages||[navigator.language]).find(l=>/^(ru|en|es|zh)(-|$)/i.test(l));
-  html.lang=['ru','en','es','zh'].includes(requested)?requested:html.lang==='en'?'en':preferred?.slice(0,2).toLowerCase()||'en';
-  const local=(ru,en,es,zh)=>({ru,en,es,zh})[html.lang];
+  const supported=['ru','en','es','zh','pt','fr','de','hi','ar','ja','ko'];
+  const preferred=(navigator.languages||[navigator.language]).map(l=>l.split('-')[0].toLowerCase()).find(l=>supported.includes(l));
+  html.lang=supported.includes(requested)?requested:html.lang==='en'?'en':preferred||'en';
+  html.dir=html.lang==='ar'?'rtl':'ltr';
+  const opening={
+    pt:['Esta obra multimídia é fictícia. Citamos nomes conhecidos em homenagem, sem intenção de ofender.','Carregando dos arquivos obscuros… ','Música','Carregando','Tentar novamente','Versão em texto'],
+    fr:['Cette création multimédia est fictive. Les noms célèbres sont cités en hommage, sans intention de blesser.','Chargement depuis les archives obscures… ','Musique','Chargement','Réessayer','Version texte'],
+    de:['Diese Medienperformance ist fiktiv. Bekannte Namen werden aus Respekt genannt. Niemand soll verletzt werden.','Laden aus den dunklen Archiven… ','Musik','Laden','Erneut versuchen','Textversion'],
+    hi:['यह काल्पनिक दुनिया में एक मल्टीमीडिया प्रस्तुति है। प्रसिद्ध नाम सम्मान से लिए गए हैं। किसी को आहत करने का इरादा नहीं है।','अंधेरे अभिलेखागार से लोड हो रहा है… ','संगीत','लोड हो रहा है','फिर कोशिश करें','लिखित संस्करण'],
+    ar:['هذا عرض فني في عالم خيالي. نذكر الأسماء المعروفة تقديرًا لأصحابها دون قصد الإساءة.','جارٍ التحميل من الأرشيف المظلم… ','الموسيقى','جارٍ التحميل','حاول مجددًا','النسخة النصية'],
+    ja:['これは架空の世界を舞台にしたメディア作品です。著名人の名前は敬意を込めて使用し、誰かを傷つける意図はありません。','暗い資料庫から読み込み中… ','音楽','読み込み中','再試行','テキスト版'],
+    ko:['가상의 세계를 배경으로 한 미디어 작품입니다. 유명인의 이름은 존경의 뜻으로 사용했으며 누구도 모욕할 의도는 없습니다.','어둠의 기록 보관소에서 불러오는 중… ','음악','불러오는 중','다시 시도','텍스트 버전']
+  };
+  const local=(index,ru,en,es,zh)=>opening[html.lang]?.[index]??({ru,en,es,zh})[html.lang];
   const copy=[
-    local('Этот сайт — медиа-перформанс в вымышленном мире. Известные имена упоминаются из уважения. Авторы не хотят никого обидеть.',
+    local(0,'Этот сайт — медиа-перформанс в вымышленном мире. Известные имена упоминаются из уважения. Авторы не хотят никого обидеть.',
       'This site is a media performance set in a fictional world. No offence is intended. The use of famous names is a sign of respect.',
       'Esta obra multimedia es ficticia. Los nombres de personas conocidas se usan como homenaje, sin intención de ofender.',
       '本作品是一场虚构的多媒体演出。提及名人是为了表达敬意，无意冒犯。'),
-    local('Загрузка сайта из тёмных архивов: ','Loading the site from the dark archives: ','Cargando desde los archivos oscuros… ','正在从暗黑档案中加载… '),
-    local('Песня','Music','Música','音乐')+' — Lotus Quiet, Lopkerjo, CC-BY, Free Music Archive'
+    local(1,'Загрузка сайта из тёмных архивов: ','Loading the site from the dark archives: ','Cargando desde los archivos oscuros… ','正在从暗黑档案中加载… '),
+    local(2,'Песня','Music','Música','音乐')+' — Lotus Quiet, Lopkerjo, CC-BY, Free Music Archive'
   ];
-  grid.setAttribute('aria-label',copy.join(' ').replace(copy[1],local('Загрузка','Loading','Cargando','加载中')));
+  grid.setAttribute('aria-label',copy.join(' ').replace(copy[1],local(3,'Загрузка','Loading','Cargando','加载中')));
   let progress=0,tiles=[],shown=0,timers=[],counter;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   const clear=()=>{timers.forEach(clearTimeout);timers=[];};
@@ -134,8 +145,8 @@
     clear();removeEventListener('resize',draw);
     grid.removeAttribute('role');
     const controls=document.createElement('div');controls.id='load-error';
-    const retry=document.createElement('button');retry.type='button';retry.textContent=local('Повторить','Retry','Reintentar','重试');retry.onclick=()=>location.reload();
-    const read=document.createElement('button');read.type='button';read.textContent=local('Текстовая версия','Text version','Versión de texto','文字版');read.onclick=()=>document.querySelector('.skip-link')?.click();
+    const retry=document.createElement('button');retry.type='button';retry.textContent=local(4,'Повторить','Retry','Reintentar','重试');retry.onclick=()=>location.reload();
+    const read=document.createElement('button');read.type='button';read.textContent=local(5,'Текстовая версия','Text version','Versión de texto','文字版');read.onclick=()=>document.querySelector('.skip-link')?.click();
     controls.append(retry,read);grid.replaceChildren(controls);
   };
   watchdog=setTimeout(()=>grid.fail(),45000);

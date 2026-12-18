@@ -1,4 +1,4 @@
-import {flashes} from './memory-flashes.js?v=product-3';
+import {flashes} from './memory-flashes.js?v=product-26';
 import {debris,hinge,ease} from './memory-motion.js?v=product-3';
 import * as T from '../vendor/three.module.js';
 
@@ -129,7 +129,26 @@ export function orbit(m){
   });
   ball(...P(393,672,2.42),8);
   batch('Outer moon').material=moons[0].material;
-  const fire=flashes(m,coils,P);
+  // Bake the initial pose for depth projection. Animate its delta on the GPU.
+  const phase=new T.Vector2(),wave=new T.BufferAttribute(new Float32Array(vertices.count*2),2);
+  const fire=flashes(m,coils,P,(n,v)=>{
+    const a=wave.getX(n),b=wave.getY(n),x=a*phase.x+b*phase.y;
+    return v.set(vertices.getX(n)+49*x,vertices.getY(n)+80*(b*phase.x-a*phase.y),vertices.getZ(n)+42*x);
+  });
+  for(let i=0;i<=segments;i++){
+    const u=i/segments,k=Math.sin(Math.PI*u)**.83;
+    for(let j=0;j<=rings;j++){
+      const n=i*(rings+1)+j,a=k*Math.cos(17*u)*weights[n],b=k*Math.sin(17*u)*weights[n];
+      wave.setXY(n,a,b);
+      vertices.setXYZ(n,rest[3*n]+49*a,rest[3*n+1]+80*b,rest[3*n+2]+42*a);
+    }
+  }
+  coils.geometry.setAttribute('wave',wave);
+  coils.material=new T.ShaderMaterial({
+    defines:{...m.material.defines,COILS:1},side:m.material.side,toneMapped:false,
+    uniforms:{...m.material.uniforms,phase:{value:phase}},
+    vertexShader:m.material.vertexShader,fragmentShader:m.material.fragmentShader
+  });
   function edge(x){
     if(portrait)return 944-37*Math.exp(-((x/139)**2))+7*Math.sin(x*.019);
     return 946-111*Math.exp(-((x-111)**2)/183000)+10*Math.sin(x*.012);
@@ -189,16 +208,7 @@ export function orbit(m){
   const axisRotation=new T.Euler();
   const axisSpin=new T.Quaternion();
   m.animate=t=>{
-    for(let i=0;i<=segments;i++){
-      const u=i/segments,phase=17*u-1.4*t;
-      const wave=Math.sin(Math.PI*u)**.83;
-      const dy=wave*80*Math.sin(phase),dx=wave*49*Math.cos(phase),dz=wave*42*Math.cos(phase);
-      for(let j=0;j<=rings;j++){
-        const n=i*(rings+1)+j;
-        vertices.setXYZ(n,rest[n*3]+dx*weights[n],rest[n*3+1]+dy*weights[n],rest[n*3+2]+weights[n]*dz);
-      }
-    }
-    vertices.needsUpdate=true;
+    phase.set(Math.cos(1.4*t)-1,Math.sin(1.4*t));
     const open=ease(t,1.36,5.84)-.22*ease(t,6.51,8.72);
 
     for(const jaw of [mandible,fangs])hinge(jaw,joint,zAxis,.44-.77*open);

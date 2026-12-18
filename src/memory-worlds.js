@@ -1,12 +1,12 @@
 import {optics} from './memory-optics.js?v=product-3';
-import {paperDesk,deskReady} from './paper-desk.js?v=product-3';
+import {paperDesk,deskReady} from './paper-desk.js?v=product-26';
 import {budget} from './quality.js?v=product-5';
 import {glassStation,stationReady} from './glass-station.js?v=product-3';
 import {foreground} from './memory-ground.js?v=product-3';
 import {lighting} from './memory-motion.js?v=product-3';
 import * as T from '../vendor/three.module.js';
-import {model,atlas,projectionReady} from './memory-model.js?v=product-3';
-import {orbit} from './memory-orbit.js?v=product-3';
+import {model,atlas,projectionReady} from './memory-model.js?v=product-26';
+import {orbit} from './memory-orbit.js?v=product-26';
 
 
 export function requestMemoryTextures(){
@@ -86,7 +86,8 @@ export function createMemoryWorlds(){
       }
       void main(){
         float reveal=smoothstep(p.x*.22,p.x*.22+.78,progress);
-        vec3 color=atmosphere(landscape(current,world),world);
+        vec3 color=vec3(0.);
+        if(reveal>0.)color=atmosphere(landscape(current,world),world);
         if(reveal<1.){
           float before=max(0.,world-1.);
           color=mix(atmosphere(landscape(previous,before),before),color,reveal);
@@ -147,12 +148,12 @@ export function createMemoryWorlds(){
 
       // Tracking the arms alone does not move the trains, desk or snow.
       const tick=index===2?Math.floor(Date.now()/1000):null;
-      if(lastFrame===time&&lastTick===tick&&output.width===size.x&&output.height===size.y)return output.texture;
+      if(lastFrame===time&&lastTick===tick&&uniforms.world.value===index&&uniforms.progress.value===progress&&uniforms.visibility.value===visibility&&output.width===size.x&&output.height===size.y)return output.texture;
       lastFrame=time;lastTick=tick;
       output.setSize(size.x,size.y);
       if(output.scissorTest)output.scissor.set(0,0,24,24);
       for(let i=0;i<2;i++){
-        if(i===0&&progress===1)continue;
+        if((i===0&&progress===1)||(i===1&&progress===0))continue;
         targets[i].setSize(size.x,size.y);
         if(targets[i].scissorTest)targets[i].scissor.set(0,0,24,24);
         const key=Math.max(0,index+i-1),world=sets[key]??=createMemoryWorld(key,portrait);

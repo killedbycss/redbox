@@ -1,4 +1,4 @@
-import {bindWords} from './copy.js?v=product-17';
+import {bindWords,copy} from './copy.js?v=product-33';
 import {palmInput,palmDrive} from './palm-input.js?v=product-18';
 
 const prompts={end:'Удерживайте кулак, чтобы вернуться',
@@ -11,7 +11,7 @@ const chinesePrompts={end:'握紧拳头并保持即可后退','screen-spread':'�
 export function handCamera(action,reset,context,options={}){
   const button=document.querySelector('#hand-camera'),hint=document.querySelector('#hand-hint');
   let session,hide;
-  const local=(ru,en,es,zh)=>({ru,en,es,zh})[document.documentElement.lang]??en;
+  const local=(key,ru,en,es,zh)=>copy[document.documentElement.lang]?.camera?.[key]??({ru,en,es,zh})[document.documentElement.lang]??en;
   function label(title){
     button.title=title;
     const caption=button.querySelector('span');
@@ -57,7 +57,7 @@ export function handCamera(action,reset,context,options={}){
     if(old)old.video.srcObject=null;
     clearTimeout(old?.timer);
     button.setAttribute('aria-pressed','false');
-    label(local('Управлять жестами','Use gestures','Usar gestos','手势控制'));
+    label(local('use','Управлять жестами','Use gestures','Usar gestos','手势控制'));
     message(text);
     if(text)hide=setTimeout(()=>message(''),5500);
     reset();
@@ -69,12 +69,12 @@ export function handCamera(action,reset,context,options={}){
     const recognize=palmInput(),drive=palmDrive();
     reset();
     button.setAttribute('aria-pressed','true');
-    label(local('Выключить камеру','Stop camera','Apagar cámara','关闭摄像头'));
-    message(local('Включаем камеру…','Starting camera…','Activando cámara…','正在开启摄像头…'));
+    label(local('stop','Выключить камеру','Stop camera','Apagar cámara','关闭摄像头'));
+    message(local('starting','Включаем камеру…','Starting camera…','Activando cámara…','正在开启摄像头…'));
     const fail=error=>{
       if(current!==session)return;
       console.warn('Hand input:',error);
-      stop(error.name==='NotAllowedError'?(local('Доступ к камере запрещён','Camera permission denied','Acceso a la cámara denegado','未获摄像头权限')):(local('Камера или распознавание недоступны','Camera or hand tracking unavailable','Cámara o detección de manos no disponible','摄像头或手势识别不可用')));
+      stop(error.name==='NotAllowedError'?(local('denied','Доступ к камере запрещён','Camera permission denied','Acceso a la cámara denegado','未获摄像头权限')):(local('unavailable','Камера или распознавание недоступны','Camera or hand tracking unavailable','Cámara o detección de manos no disponible','摄像头或手势识别不可用')));
     };
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
@@ -82,11 +82,11 @@ export function handCamera(action,reset,context,options={}){
       }});
       if(current!==session){stream.getTracks().forEach(t=>t.stop());return;}
       current.stream=stream;
-      stream.getVideoTracks()[0].onended=()=>{if(current===session)stop(local('Камера отключена','Camera stopped','Cámara apagada','摄像头已关闭'));};
+      stream.getVideoTracks()[0].onended=()=>{if(current===session)stop(local('stopped','Камера отключена','Camera stopped','Cámara apagada','摄像头已关闭'));};
       video.srcObject=stream;
       await video.play();
       if(current!==session)return;
-      message(local('Загружаем распознавание…','Loading hand tracking…','Cargando detección de manos…','正在加载手势识别…'));
+      message(local('loading','Загружаем распознавание…','Loading hand tracking…','Cargando detección de manos…','正在加载手势识别…'));
       const workerURL=new URL('./hand-worker.js',import.meta.url);
       workerURL.searchParams.set('v','product-3');
       workerURL.searchParams.set('delegate',new URLSearchParams(location.search).get('delegate')||'CPU');
@@ -131,13 +131,13 @@ export function handCamera(action,reset,context,options={}){
         if(now>feedback){
           const gesture=speed<0||stage==='end'?'reverse':speed>0?'scroll':
             stage==='screen-spread'||stage==='unfold'?'spread':stage;
-          const promptsByLanguage=local(prompts,englishPrompts,spanishPrompts,chinesePrompts);
+          const promptsByLanguage=local('prompts',prompts,englishPrompts,spanishPrompts,chinesePrompts);
           message(gesture==='reverse'?promptsByLanguage.end:promptsByLanguage[stage],gesture);
         }
         const signal=stage===currentStage&&recognize(data.landmarks,sent,stage,video.videoWidth/video.videoHeight||4/3);
         if(signal&&action(signal)){
           feedback=now+600;
-          message(local({spread:'Разведение рук',up:'Вверх',down:'Вниз',snap:'Щелчок',touch:'Касание',clap:'Хлопок'},{spread:'Spread',up:'Up',down:'Down',snap:'Snap',touch:'Touch',clap:'Clap'},
+          message(local('signals',{spread:'Разведение рук',up:'Вверх',down:'Вниз',snap:'Щелчок',touch:'Касание',clap:'Хлопок'},{spread:'Spread',up:'Up',down:'Down',snap:'Snap',touch:'Touch',clap:'Clap'},
             {spread:'Manos separadas',snap:'Chasquido',touch:'Contacto',clap:'Palmada'},
             {spread:'双手分开',snap:'响指',touch:'触碰',clap:'拍手'})[signal],'done');
         }
@@ -153,7 +153,7 @@ export function handCamera(action,reset,context,options={}){
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&session)stop();});
   window.addEventListener('pagehide',()=>{if(session)stop();});
   document.addEventListener('redbox:stop-camera',()=>{if(session)stop();});
-  document.addEventListener('redbox:language',()=>label(session?(local('Выключить камеру','Stop camera','Apagar cámara','关闭摄像头')):(local('Управлять жестами','Use gestures','Usar gestos','手势控制'))));
+  document.addEventListener('redbox:language',()=>label(session?(local('stop','Выключить камеру','Stop camera','Apagar cámara','关闭摄像头')):(local('use','Управлять жестами','Use gestures','Usar gestos','手势控制'))));
   return {start,stop,get active(){return !!session;}};
 }
 

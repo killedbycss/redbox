@@ -31,19 +31,19 @@
   <link rel="preload" as="fetch" crossorigin fetchpriority="high" href="./assets/bust.glb">
   <link rel="modulepreload" href="./vendor/three.module.js">
   <link rel="modulepreload" href="./vendor/addons/loaders/GLTFLoader.js">
-  <link rel="modulepreload" href="./src/room-intro.js?v=product-20">
-  <link rel="modulepreload" href="./src/seated-room.js?v=product-20">
-  <link rel="modulepreload" href="./src/interface.js?v=product-20">
-  <link rel="modulepreload" href="./src/scene.js?v=product-24">
+  <link rel="modulepreload" href="./src/room-intro.js?v=product-26">
+  <link rel="modulepreload" href="./src/seated-room.js?v=product-26">
+  <link rel="modulepreload" href="./src/interface.js?v=product-33">
+  <link rel="modulepreload" href="./src/scene.js?v=product-33">
   <link rel="preload" href="./assets/Bebas%20Neue%20Cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="./assets/inter-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="./style.css?v=product-22">
+  <link rel="stylesheet" href="./style.css?v=product-34">
   <noscript><style>html[data-opening],html[data-opening] body{overflow:auto;background:white;color:#17120e}#experience,#pixel-wave,#read-story{display:none!important}#static-story{max-width:850px;margin:auto;padding:40px 24px;font:19px/1.6 Inter,Arial,sans-serif}#static-story a{color:#921b2b}.skip-link{display:none}</style></noscript>
 </head>
 <body>
   <a class="skip-link" href="#read-story">Skip to the text version</a>
-  <script src="./src/opening.js?v=product-17"></script>
+  <script src="./src/opening.js?v=product-33"></script>
   <main id="experience" aria-label="Red Box — interactive story" data-theme="light" data-layout="hero">
     <canvas id="scene" aria-hidden="true"></canvas>
     <header id="site-header">
@@ -55,7 +55,7 @@
         <defs><linearGradient id="box-ink" x2="0" y2="100%"><stop stop-color="#f8dfcf"/><stop offset="1" stop-color="#d65b69"/></linearGradient></defs>
         <g><text id="box-title" x="50" text-anchor="middle" y="16"></text></g>
       </svg>
-      <div id="credits" hidden><p><span></span><strong class="display-type"></strong></p><p><span></span><strong class="display-type"></strong></p></div>
+      <div id="credits" hidden><p><span></span><a class="display-type" href="https://t.me/killedbytaras" target="_blank" rel="noopener noreferrer"></a></p><p><span></span><a class="display-type" href="https://t.me/humanimalien_monster" target="_blank" rel="noopener noreferrer"></a></p></div>
       <div id="hero-copy"><h1 class="display-type"><span class="hero-title-row"><span>Ваше новое</span><span id="tagline" class="display-type">Карманное измерение<br>внутри коробки</span></span><span>пространство для творчества</span></h1><p id="hero-description"></p><button id="learn" type="button" class="display-type pill">Узнать больше</button></div>
       <div id="scene-copy"><h2 hidden id="scene-heading" class="display-type"></h2><p id="scene-description"></p></div>
       <blockquote id="portrait-quote"><cite></cite><p></p><span aria-hidden="true">”</span></blockquote>
@@ -71,10 +71,16 @@
     <nav id="route-nav" aria-label="Маршрут истории"></nav>
     <div id="story-controls"><button id="story-back" type="button" aria-label="Назад">←</button><button id="story-next" type="button" aria-label="Дальше">→</button></div>
     <a id="box-ending" href="#experience" hidden></a>
+    <span id="box-owned" hidden></span>
+    <a id="special-thanks" href="https://iloveilyalang.com/" target="_blank" rel="noopener noreferrer" inert></a>
     <div id="shortcuts"></div>
     <aside id="settings" aria-label="Настройки истории">
       <div id="settings-panel" hidden>
-        <select id="language"><option value="ru">Русский</option><option value="en">English</option><option value="es">Español</option><option value="zh">简体中文</option></select>
+        <div class="language-row">
+          <span aria-hidden="true"></span>
+          <i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></i>
+          <select id="language"><option value="ru">Русский</option><option value="en">English</option><option value="es">Español</option><option value="zh">简体中文</option><option lang="pt" value="pt">Português</option><option lang="fr" value="fr">Français</option><option lang="de" value="de">Deutsch</option><option lang="hi" value="hi">हिन्दी</option><option lang="ar" value="ar">العربية</option><option lang="ja" value="ja">日本語</option><option lang="ko" value="ko">한국어</option></select>
+        </div>
         <button id="autoplay" type="button" aria-pressed="false"><span></span><i aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 3v18l15-9z"/><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></i></button>
         <button id="accessibility" type="button"><span>Доступность</span><i aria-hidden="true">⊕</i></button>
         <button id="music" type="button" aria-pressed="false"><span>Музыка</span><i aria-hidden="true">♪</i></button>
@@ -87,7 +93,7 @@
     <p id="scene-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
   </main>
   <section id="read-story" role="main" tabindex="-1" aria-labelledby="read-title" hidden>
-    <div class="read-toolbar"><button id="exit-accessibility" type="button">Вернуться к истории</button><select id="read-language"><option value="ru">Русский</option><option value="en">English</option><option value="es">Español</option><option value="zh">简体中文</option></select></div>
+    <div class="read-toolbar"><button id="exit-accessibility" type="button">Вернуться к истории</button><select id="read-language"><option value="ru">Русский</option><option value="en">English</option><option value="es">Español</option><option value="zh">简体中文</option><option lang="pt" value="pt">Português</option><option lang="fr" value="fr">Français</option><option lang="de" value="de">Deutsch</option><option lang="hi" value="hi">हिन्दी</option><option lang="ar" value="ar">العربية</option><option lang="ja" value="ja">日本語</option><option lang="ko" value="ko">한국어</option></select></div>
     <h1 id="read-title">Your space for creativity</h1>
     <p id="read-intro"></p>
     <div class="read-preferences"><label><input id="reduce-motion" type="checkbox"><span>Сократить движение</span></label><label><input id="high-contrast" type="checkbox"><span>Усилить контраст</span></label></div>
@@ -97,7 +103,7 @@
     <p id="read-keyboard"></p>
   </section>
   <noscript><main id="static-story"><h1>Red Box</h1><p>Your pocket dimension for creativity inside a box.</p><h2>Facets of imagination</h2><p>In this imagined world, the character opens a red box and meets seven people behind coloured facets. Create worlds, experiment with sound and revisit your memories.</p><h2>Inside the box</h2><p>The character sits in an armchair. The side facets introduce sound; the rear facet, smell, taste and touch; the front facet, vision and memory. Memories lead to infinity, a writing desk and a railway station.</p><h2>Your box</h2><p>The character walks into a white room and receives a white box. Both hands touch its sides, a wave of red pixels colours it, the box rises onto the character’s head, and the arms open.</p><p>The interactive 3D story requires JavaScript.</p><a href="./" lang="ru">Русская версия</a></main></noscript>
-  <script type="module" src="./src/interface.js?v=product-20"></script>
-  <script type="module" src="./src/scene.js?v=product-24" onerror="document.getElementById('pixel-wave')?.fail()"></script>
+  <script type="module" src="./src/interface.js?v=product-33"></script>
+  <script type="module" src="./src/scene.js?v=product-33" onerror="document.getElementById('pixel-wave')?.fail()"></script>
 </body>
 </html>

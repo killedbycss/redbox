@@ -1,5 +1,5 @@
-import {handCamera} from './hand-camera.js?v=product-18';
-import {createRoomIntro} from './room-intro.js?v=product-20';
+import {handCamera} from './hand-camera.js?v=product-33';
+import {createRoomIntro} from './room-intro.js?v=product-26';
 import { smooth } from './story.js?v=product-3';
 import {createLandingTimeline} from './landing-timeline.js?v=product-6';
 import { createGestures } from './gestures.js?v=product-21';
@@ -10,7 +10,7 @@ import { GLTFLoader } from '../vendor/addons/loaders/GLTFLoader.js';
 import {headCenter,boxGeometry,boxWidth,boxHeight} from './head-box.js?v=product-3';
 import { createAcrylic, textureClay } from './materials.js?v=product-6';
 import { createMotion } from './motion.js?v=product-20';
-import {ui} from './interface.js?v=product-20';
+import {ui} from './interface.js?v=product-33';
 import {budget,frameBudget} from './quality.js?v=product-23';
 import {createWhiteSands} from './white-sands.js?v=product-5';
 
@@ -137,6 +137,7 @@ const backdrop = new THREE.WebGLRenderTarget(1, 1, {
   samples: 0,
 });
 const endingLink=document.querySelector('#box-ending');
+const ownedLabel=document.querySelector('#box-owned');
 const boxType=document.querySelector('#box-type');
 const boxTypeGroup=boxType.querySelector('g');
 const typeCorners=Array.from({length:3},()=>new THREE.Vector3());
@@ -157,9 +158,10 @@ function placeBoxType(box,view,ending=false,alpha=1){
   }
   const [a,b,c]=typeCorners;
   if(ending){
-    endingLink.style.left=(a.x+b.x)/2+.635*(c.x-a.x)+'px';
-    endingLink.style.top=(a.y+b.y)/2+.635*(c.y-a.y)+'px';
-    endingLink.style.fontSize=Math.max(15,Math.abs(b.x-a.x)*.057)+'px';
+    const label=endingLink.hidden?ownedLabel:endingLink;
+    label.style.left=(a.x+b.x)/2+.635*(c.x-a.x)+'px';
+    label.style.top=(a.y+b.y)/2+.635*(c.y-a.y)+'px';
+    label.style.fontSize=(.75*Math.max(15,Math.abs(b.x-a.x)*.057))+'px';
   }
   boxTypeGroup.setAttribute('transform',`matrix(${(b.x-a.x)/100} ${(b.y-a.y)/100} ${(c.x-a.x)/100} ${(c.y-a.y)/100} ${a.x} ${a.y})`);
   if(boxType.dataset.ending!==String(ending)){
@@ -808,6 +810,9 @@ function animateLanding(now){
     if(Math.abs(target-displayedPosition)<.15)displayedPosition=target;
   }
   const state=timeline.sample(displayedPosition);
+  // Preserve the order path through deferred loading and the hand-off.
+  if(root.hasAttribute('data-order')&&state.position<deliveryPart.start&&
+     !orderTimer&&!auto&&!deferredNavigation)root.removeAttribute('data-order');
   ui.render(state);
   if(!root.hasAttribute('data-naming'))focusedAtName=false;
   else if(target===displayedPosition)focusOnArrival();
@@ -871,7 +876,19 @@ const previousLoad=THREE.DefaultLoadingManager.onLoad;
 THREE.DefaultLoadingManager.onLoad=(...args)=>{previousLoad?.(...args);requestSway();};
 
 
+// Some in-app browsers report a changing svh while their bars retract.
+// Keep the smallest unobscured shot until rotation or a real window resize.
+let shotWidth=0,shotHeight=0;
 function resize() {
+  if(touchScroll&&scroller.clientWidth&&scroller.clientHeight&&document.activeElement!==visitorName){
+    const w=scroller.clientWidth,h=scroller.clientHeight;
+    if(w!==shotWidth||Math.abs(h-shotHeight)>Math.max(160,shotHeight*.26)){
+      scroller.style.removeProperty('--shot-height');
+      shotWidth=w;shotHeight=canvas.clientHeight;
+    }
+    shotHeight=Math.min(h,shotHeight);
+    if(shotHeight)scroller.style.setProperty('--shot-height',shotHeight+'px');
+  }
   scrollTrack.style.height=`${(touchScroll?0:window.innerHeight)+timeline.length}px`;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h||w===width&&h===height)return;
@@ -936,6 +953,8 @@ ui.connect({
   order(){
     if(loading){pendingSection=6;return;}
     if(orderTimer)return;
+    root.setAttribute('data-order','');
+    if(playing)playback(false);
     if(availablePosition()<deliveryPart.start){go(deliveryPart.start+.78*(deliveryPart.end-deliveryPart.start),1500);return;}
     auto=null;arriving=false;root.classList.add('order-transition');
     orderTimer=setTimeout(()=>{

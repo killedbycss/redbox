@@ -6,7 +6,7 @@ import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
 import {createWhiteSands} from './white-sands.js?v=product-5';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=product-17';
+import {createMemoryWorlds} from './memory-worlds.js?v=product-26';
 import {createRoomProps} from './room-props.js?v=product-5';
 import {roomTextures,lightRoom} from './room-finishes.js?v=product-5';
 import {smooth} from './story.js?v=product-3';
@@ -189,6 +189,18 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
   const roadInterior=new THREE.Vector3();
   const sands=createWhiteSands();scene.add(sands.root);scene.fog=new THREE.Fog(0xffffff,300,450);
   const actorScene=new THREE.Scene();
+  // Carry the room lighting across the depth-layer switch, then fade it out.
+  const doorwayLights=new THREE.Group();
+  const doorwaySources=[];
+  architecture.traverse(light=>{
+    if(!light.isLight)return;
+    const copy=light.clone();
+    copy.castShadow=false;
+    doorwayLights.add(copy);
+    if(copy.target)doorwayLights.add(copy.target);
+    doorwaySources.push({light,copy});
+  });
+  actorScene.add(doorwayLights);
   const skylight=new THREE.HemisphereLight(0xe1edff,0xd8caca,.84);
   const actorKey=new THREE.DirectionalLight(0xffe5bf,4.2);
   const rim=new THREE.DirectionalLight(0xfff3dc,3.1);
@@ -229,7 +241,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
   shadowFloor.rotation.x=-Math.PI/2;
   shadowFloor.receiveShadow=true;
   actorScene.add(actorKey,actorKey.target,skylight,rim,portraitFill,shadowFloor);
-  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(18),3));roadGeometry.setIndex([0,1,2,0,2,3,3,2,4,3,4,5]);
+  const roadGeometry=new THREE.BufferGeometry();roadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(12),3));roadGeometry.setIndex([0,1,2,0,2,3]);
   const whiteSurface=new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide,toneMapped:false,transparent:true,depthWrite:false});
   sheet.material=whiteSurface;
   const roadMaterial=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
@@ -772,9 +784,8 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       const farDepth=roadInterior.clone().sub(orbitCamera.position).dot(direction);
       const frontDepth=1/THREE.MathUtils.lerp(1/farDepth,1/landingDepth,extension);
       const near=landing.clone().addScaledVector(direction,frontDepth-landingDepth);
-      const middle=roadInterior.clone().lerp(near,.90);
       const width=Math.min(2.45,screenWidth*.235)*smooth(route/.105);
-      const rows=[[roadInterior,0],[roadInterior,0],[middle,width],[middle,-width],[near,width],[near,-width]];
+      const rows=[[roadInterior,-width],[roadInterior,width],[near,width],[near,-width]];
       rows.forEach(([center,offset],i)=>{
         const point=center.clone().addScaledVector(right,offset);
         roadGeometry.attributes.position.setXYZ(i,point.x,point.y,point.z);
@@ -902,8 +913,9 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         key.intensity+=2.85*winter;
       }
       if(daylight>0){
-        fill.color.setHex(0xffffff);fill.groundColor.setHex(0xdcd8d1);
-        fill.intensity=1.46;key.intensity=3.6;
+        fill.color.lerp(scene.fog.color,daylight);fill.groundColor.lerp(sandBounce,daylight);
+        fill.intensity=THREE.MathUtils.lerp(fill.intensity,1.46,daylight);
+        key.intensity=THREE.MathUtils.lerp(key.intensity,3.6,daylight);
       }
       fill.intensity+=.82*smooth((route-.035)/.115)*(1-smooth((route-.33)/.12));
       rig.visible=travel<1 && sources.length>0;
@@ -933,6 +945,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
           group.scale.y*=.94+.06*alpha;
         }
         group.visible=alpha>0;
+        if(!group.visible)continue;
         for(const mat of materials.values()){
           mat.opacity=alpha;mat.transparent=true;mat.depthWrite=!mat.userData.shadow;
         }
@@ -972,6 +985,21 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
         portraitFill.position.copy(direction).negate().addScaledVector(right,-.36).setY(.55);
         portraitFill.intensity=2.35*(1-smooth((route-.33)/.17));
       }else portraitFill.intensity=.89*smooth((delivery-.23)/.61);
+      const crossing=smooth((route-.33)/.115);
+      doorwayLights.visible=route>.33&&crossing<1;
+      if(doorwayLights.visible){
+        for(const {light,copy} of doorwaySources){
+          light.getWorldPosition(copy.position);
+          if(copy.target)light.target.getWorldPosition(copy.target.position);
+          copy.intensity=light.intensity*(1-crossing);
+        }
+        skylight.color.lerp(fill.color,1-crossing);
+        skylight.groundColor.lerp(fill.groundColor,1-crossing);
+        skylight.intensity=THREE.MathUtils.lerp(fill.intensity,skylight.intensity,crossing);
+        actorKey.intensity*=crossing;
+        portraitFill.intensity*=crossing;
+        rim.intensity*=crossing;
+      }
       for(const {pivot} of gazePivots)pivot.quaternion.identity();
       visitor.visible=delivery>0;
       mask.visible=gift.visible=delivery>0;

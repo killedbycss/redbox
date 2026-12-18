@@ -1,3 +1,4 @@
+import {translations} from './translations.js?v=product-33';
 export const copy={
   ru:{title:'Красная коробка',description:'Ваше карманное измерение для творчества внутри коробки.',
     brand:'Красная коробка',order:'Заказать',learn:'Узнать больше',next:'Дальше',back:'Назад',
@@ -74,6 +75,8 @@ Object.assign(copy.ru, {
   "locale": "ru_RU",
   "alt": "Парящая фигура с красной коробкой на голове раскинула руки на красном фоне.",
   "story": "Красная коробка — интерактивная история",
+  "thanks": "Отдельная благодарность Илье Лангу",
+  "owned": "Теперь она ваша",
   "replay": "Прожить это снова",
   "made": "Сделано в 2026 году",
   "author": "Тарасом Балабаевым",
@@ -113,6 +116,8 @@ Object.assign(copy.en, {
   "locale": "en_US",
   "alt": "A floating figure wearing a red box on its head, arms outstretched against a red background.",
   "story": "Red Box — interactive story",
+  "thanks": "Special thanks to Ilya Lang",
+  "owned": "It’s yours now",
   "replay": "Live it again",
   "made": "Made in 2026",
   "author": "By Taras Balabaev",
@@ -152,6 +157,8 @@ Object.assign(copy.es, {
   "locale": "es_ES",
   "alt": "Una figura con una caja roja en la cabeza flota con los brazos abiertos sobre un fondo rojo.",
   "story": "Caja roja — historia interactiva",
+  "thanks": "Un agradecimiento especial a Ilya Lang",
+  "owned": "Ahora es tuya",
   "replay": "Volver a vivirlo",
   "made": "Creado en 2026",
   "author": "Por Taras Balabaev",
@@ -191,6 +198,8 @@ Object.assign(copy.zh, {
   "locale": "zh_CN",
   "alt": "红色背景中，一个头戴红盒子的人张开双臂，悬浮在空中。",
   "story": "红盒子互动故事",
+  "thanks": "特别感谢伊利亚·朗",
+  "owned": "现在它属于你了",
   "replay": "再体验一次",
   "made": "制作于2026年",
   "author": "塔拉斯·巴拉巴耶夫",
@@ -233,3 +242,5 @@ function bindCopy(value){
   return bindWords(value);
 }
 for(const key of Object.keys(copy.ru))copy.ru[key]=bindCopy(copy.ru[key]);
+
+Object.assign(copy,translations);

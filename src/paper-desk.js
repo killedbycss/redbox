@@ -133,7 +133,7 @@ export function paperDesk(){
   const pencil=mesh(pencilShape(),surface(uniforms,pencilSurface),-2.42,.157,2.87);
   const dust=set.motes(185,15,0xb48956,r=>[r()*6-2.9,r()*4.7+.14,-r()*5]);
   const crumbs=shavings(set);
-  const vertices=eraser.geometry.attributes.position,point=new T.Vector3();
+  const vertices=eraser.geometry.attributes.position;
   set.animate=t=>{
     const aspect=camera.aspect;
     const narrow=1-ease(aspect,.51,1.42);
@@ -161,9 +161,10 @@ export function paperDesk(){
     eraser.position.set(start+pivot+travel*drag,0,.79+.1*Math.sin(13*drag));
     // Find the actual supporting point, including during the rebound.
     let bottom=Infinity;
+    // In YXZ order the final yaw leaves the supporting height unchanged.
+    const c=Math.cos(angle),s=Math.sin(angle);
     for(let i=0;i<vertices.count;i++){
-      point.fromBufferAttribute(vertices,i).applyQuaternion(eraser.quaternion);
-      bottom=Math.min(bottom,point.y);
+      bottom=Math.min(bottom,c*vertices.getY(i)-s*vertices.getX(i));
     }
     eraser.position.y=-bottom;
     const roll=2.08*ease(t,1.72,3.28)-.31*ease(t,3.28,3.82)+.19*ease(t,4.14,4.57);
