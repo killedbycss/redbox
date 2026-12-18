@@ -26,8 +26,8 @@ export function createMemoryWorld(index,portrait=false){
 
 export function createMemoryWorlds(){
   const sets=[];
-  let portrait,gpu,lastFrame,lastTick,eager=false;
-  const idle=globalThis.requestIdleCallback?.bind(globalThis)??(fn=>setTimeout(fn,100));
+  let portrait,gpu,lastFrame,lastTick,eager=true;
+  const idle=globalThis.requestIdleCallback?.bind(globalThis)??(fn=>requestAnimationFrame(()=>setTimeout(fn,0)));
   // Yield between geometry, texture uploads and the first draw.
   const backgroundSlot=()=>new Promise(resolve=>idle(()=>resolve(),{timeout:180}));
   function warm(index,vertical){
@@ -122,16 +122,25 @@ export function createMemoryWorlds(){
         await backgroundSlot();
         if(world!==sets[index]){index--;continue;}
         world.prepare(renderer);
+        await backgroundSlot();
+        if(world!==sets[index]){index--;continue;}
         // Allocate the actual framebuffers and issue all draws, but shade
         // only a tile while this world is off screen.
         for(const target of [...targets,output])target.scissorTest=true;
-        this.render(renderer,index,index===0?1:.5,1,8*index+1);
-        for(const target of [...targets,output])target.scissorTest=false;
+        const previous=renderer.getRenderTarget(),shadow=renderer.shadowMap.needsUpdate;
+        try{
+          this.render(renderer,index,index===0?1:.5,1,8*index+1);
+        }finally{
+          for(const target of [...targets,output])target.scissorTest=false;
+          renderer.setRenderTarget(previous);
+          renderer.shadowMap.needsUpdate=shadow;
+        }
         lastFrame=undefined;
         onProgress?.(index+1);
         await new Promise(resolve=>requestAnimationFrame(resolve));
       }
       lastFrame=undefined;
+      eager=false;
     },
     get preparedBackground(){return output.texture;},
     prepare(aspect,renderer){gpu=renderer??gpu;stationReady();layout(aspect);},

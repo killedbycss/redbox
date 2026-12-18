@@ -1,5 +1,5 @@
 import {handCamera} from './hand-camera.js?v=product-33';
-import {createRoomIntro} from './room-intro.js?v=product-26';
+import {createRoomIntro} from './room-intro.js?v=product-35';
 import { smooth } from './story.js?v=product-3';
 import {createLandingTimeline} from './landing-timeline.js?v=product-6';
 import { createGestures } from './gestures.js?v=product-21';
@@ -566,7 +566,17 @@ function go(to,duration=680){
   auto={from:displayedPosition,to:end,last:performance.now()-(ui.paused?2:0),elapsed:0,duration:reduced.matches||ui.paused?1:duration};
   requestSway();
 }
+// Keep shader uploads out of the opening flight. Release each chapter
+// independently, including a queued navigation to a particular memory.
+let memoryPreparation;
+function prepareLaterScenes(){
+  memoryPreparation??=roomIntro.prepareMemories(camera.aspect,count=>{
+    preparedWorlds=count;
+    resumeNavigation();
+  }).catch(error=>ui.fail(error));
+}
 function availablePosition(){
+  if(root.hasAttribute('data-order')&&ready)return timeline.length;
   if(!galleryReady)return 520;
   if(preparedWorlds<3)return seatedAt(26.45+preparedWorlds*8);
   return timeline.length;
@@ -749,6 +759,7 @@ function animateLanding(now){
     requestSway();return;
   }
   const moving=motion.step(delta,ui.reduced);
+  if(!memoryPreparation)prepareLaterScenes();
   let target=Math.max(0,Math.min(availablePosition(),scrollPosition()));
   const handStage=palmSpeed&&!playing&&!auto&&now-palmFrame<260&&context();
   const driving=handStage&&(palmSpeed<0||handStage==='scroll'||handStage==='unfold');
@@ -955,7 +966,7 @@ ui.connect({
     if(orderTimer)return;
     root.setAttribute('data-order','');
     if(playing)playback(false);
-    if(availablePosition()<deliveryPart.start){go(deliveryPart.start+.78*(deliveryPart.end-deliveryPart.start),1500);return;}
+    deferredNavigation=undefined;
     auto=null;arriving=false;root.classList.add('order-transition');
     orderTimer=setTimeout(()=>{
       touchStart=-Infinity;
@@ -989,6 +1000,7 @@ async function prepare(){
     return new GLTFLoader().parseAsync(bytes,'');
   });
   const {scene:bust}=await hero;
+  facets.preload().then(()=>{galleryReady=true;if(ready)resumeNavigation();},error=>ui.fail(error));
   wave.progress(.38);
   await yieldPaint();
   sculpture = bust;
@@ -1030,7 +1042,7 @@ async function prepare(){
   scene.add(sculpture);
   wave.progress(.52);
   await yieldPaint();
-  // Compile and upload under the loading grid, including the complete route.
+  // Prime the shared character and room before the opening flight.
   canonicalPortrait();
   document.addEventListener('redbox:language',()=>{delete boxType.dataset.ending;requestSway();});
   // Include the stacked sheets, black lens, sand and unlit opening box.
@@ -1039,8 +1051,6 @@ async function prepare(){
   // hides this pass, so only shade a small tile on the default surface.
   renderer.setScissor(0,0,24,24);
   renderer.setScissorTest(true);
-  const gallery=facets.preload();
-  gallery.then(()=>{galleryReady=true;if(ready)resumeNavigation();},error=>ui.fail(error));
   const samples=[0,460,810,1240,4860];
   for(const [i,position] of samples.entries()){
     storyState=timeline.sample(position).story;opening=storyState.unfolding;
@@ -1050,14 +1060,8 @@ async function prepare(){
     await yieldPaint();
   }
   canonicalPortrait();
-  seatedOptions.onPrepare=value=>wave?.progress?.(.66+.16*value);
+  seatedOptions.onPrepare=value=>wave?.progress?.(.66+.31*value);
   await roomIntro.preload(4,sculpture,camera,{...seatedOptions,skipMemories:true});
-  // Creating each world blocks the main thread even inside an idle callback.
-  // Finish these draws before the visible camera movement starts.
-  await roomIntro.prepareMemories(camera.aspect,count=>{
-    preparedWorlds=count;
-    wave.progress(.82+.16*count/3);
-  });
   renderer.setScissorTest(false);
   canonicalPortrait();activeMode=undefined;
   // Upload the tile grid and draw the exact handoff frame under the loader.

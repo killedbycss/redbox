@@ -6,7 +6,6 @@ import {mergeVertices} from '../vendor/addons/utils/BufferGeometryUtils.js';
 import {createWhiteSands} from './white-sands.js?v=product-5';
 import * as THREE from '../vendor/three.module.js';
 import {RoundedBoxGeometry} from '../vendor/addons/geometries/RoundedBoxGeometry.js';
-import {createMemoryWorlds} from './memory-worlds.js?v=product-26';
 import {createRoomProps} from './room-props.js?v=product-5';
 import {roomTextures,lightRoom} from './room-finishes.js?v=product-5';
 import {smooth} from './story.js?v=product-3';
@@ -18,7 +17,13 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x000000);
   const roomBackground=scene.background;
   const twilight=new THREE.Color(0x79a6ff);
-  const memoryWorlds=createMemoryWorlds();
+  // Fetch later scenes alongside room compilation, after the hero model.
+  let memoryWorlds;
+  const memoryAssets=import('./memory-worlds.js?v=product-35').then(module=>{
+    module.requestMemoryTextures();
+    memoryWorlds=module.createMemoryWorlds();
+  });
+  memoryAssets.catch(()=>{}); // prepareMemories handles failure when needed.
   scene.add(new THREE.HemisphereLight(0xffffff,0x777777,1.55));
   const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(-7,10,1);scene.add(key);
   const fill=scene.children.find(n=>n.isHemisphereLight);
@@ -450,7 +455,10 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
   return {
     texturesReady:()=>!!finishes.atlas.image,
     reframe(camera){baselineCamera?.copy(camera);},
-    prepareMemories(renderer,aspect,onProgress){return memoryWorlds.preload(renderer,aspect,onProgress);},
+    async prepareMemories(renderer,aspect,onProgress){
+      await memoryAssets;
+      return memoryWorlds.preload(renderer,aspect,onProgress);
+    },
     async preload(renderer,figure,camera,options){
       const aspect=camera?.aspect??renderer.domElement.clientWidth/renderer.domElement.clientHeight;
       await finishes.ready;
@@ -471,7 +479,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       this.reset(figure);
     },
     begin(figure,camera){
-      memoryWorlds.prepare(camera.aspect);
+      memoryWorlds?.prepare(camera.aspect);
       baselineCamera=camera.clone();
       if(!eyes.length)bindEyes(figure);
       if(!visitor){
@@ -721,7 +729,7 @@ export function createSeatedRoom(portraitLights=()=>new THREE.Group(),finishes=r
       const memoryTime=decor-18.5;
       const requested=memoryTime>=0&&memoryTime<25.5?Math.min(2,Math.floor(memoryTime/8)):-1;
       const blend=requested<=0?1:smooth((memoryTime-requested*8)/1.35);
-      const memoryIndex=requested>=0&&memoryWorlds.ready(requested,aspect,blend)?requested:-1;
+      const memoryIndex=requested>=0&&memoryWorlds?.ready(requested,aspect,blend)?requested:-1;
       const immersion=memoryIndex<0?0:smooth(memoryTime/1.5)*(1-smooth((memoryTime-24)/1.5));
       const beat=decor-18-swipeIndex*8;
       const swipe=swipeIndex>=0&&swipeIndex<4?smooth(beat/.6)*(1-smooth((beat-1.4)/.85)):0;
